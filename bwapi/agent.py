@@ -116,10 +116,12 @@ SYSTEM_PROMPT = (
     '{"cmd":"noop"}\n'
     "Ids: Drone=41 Overlord=42 Zergling=37 Spawning_Pool=142 Hydralisk=38 "
     "Mutalisk=43. build x/y are map tiles (32 px each). Never invent unit "
-    "indices. Build order: 16 drones mining, Spawning Pool at 150 minerals, "
-    "Extractor, 4 gas drones, then Zerglings; Hydralisk Den, 6 Hydralisks, "
-    "Lair, Spire, 6 Mutalisks, expansion. Attack at 6+ army units. If enemy "
-    "units are near your base, retreat drones and intercept."
+    "indices. Build order: 16 drones, Pool, Extractor, 4 gas, Zerglings; "
+    "Hydralisk Den, 6 Hydralisks, Lair, Spire, 6 Mutalisks, expansion. "
+    "You decide WHEN to attack (not a fixed threshold). Use attack_move "
+    "to push enemy base, attack to focus-fire a specific enemy unit, "
+    "move to kite or retreat. If enemy units are visible near your base, "
+    "defend: pull drones, train defenders, attack the threat."
     + _load_experience_suffix())
 
 
@@ -232,9 +234,15 @@ def prompt_state(st, memory):
                 TYPE_NAMES.get(u["type"], "?"), u["type"], u["hp"],
                 u["x"], u["y"]) for u in foes[:8]))
 
-    lines.append("Goal: keep at least 4 drones mining, make drones with spare "
-                 "minerals and larva, add an Overlord before supply runs out. "
-                 "Reply with {\"idea\":\"...\",\"cmds\":[...]}; idea is your own "
+    army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
+    lines.append("Army: %d units (%d lings, %d hydras, %d mutas)" % (
+        len(army), len([u for u in army if u["type"] == ZERGLING]),
+        len([u for u in army if u["type"] == HYDRALISK]),
+        len([u for u in army if u["type"] == MUTALISK])))
+    lines.append("Decide: push enemy base (attack_move), harass enemy "
+                 "minerals, or defend (pull drones + attack threat). "
+                 "Use attack to focus-fire a specific enemy unit. "
+                 "Reply with {\"idea\":\"...\",\"cmds\":[...]}; idea is your "
                  "one-phrase reason in Chinese (<=18 chars).")
     return "\n".join(lines)
 
@@ -1371,49 +1379,52 @@ def macro_commands(st, memory):
                 log("[defense] threat=%d army=%d -> intercept (%d,%d)" % (
                     len(threat), len(army_def), tx, ty))
 
-    # 5) attack: wait for a real force, then push or harass
+    # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
     hydras = [u for u in my if u["type"] == HYDRALISK]
     lings = [u for u in my if u["type"] == ZERGLING]
-    gate = memory.get("attack_min", 10)
-    # main push: need 10+ units or 4+ hydras, and 30s cooldown
-    ready = len(army) >= gate or len(hydras) >= 4
-    if ready and time.time() - memory.get("last_attack", 0) > 30:
+    # visible enemy units (fog of war hides most, but what we see is actionable)
+    foes = [u for u in st.get("units", [])
+            if u["player"] != st["self"]
+            and u["type"] not in MINERAL_TYPES and u["type"] != 188]
+    if foes and army:
+        # focus fire: all units attack the nearest visible enemy
+        # pick the enemy unit with lowest HP (focus fire = kill one fast)
+        tgt_foe = min(foes, key=lambda u: u["hp"])
+        # units in combat: attack the target
+        for u in army:
+            d = ((u["x"] - tgt_foe["x"]) ** 2 + (u["y"] - tgt_foe["y"]) ** 2) ** 0.5
+            if d < 400:
+                # in range: attack the target unit (not attack_move)
+                cmds.append({"cmd": "attack", "unit": u["index"],
+                             "target": tgt_foe["index"]})
+            else:
+                # out of range: move closer (not attack_move, just move)
+                cmds.append({"cmd": "move", "unit": u["index"],
+                             "x": tgt_foe["x"], "y": tgt_foe["y"]})
+        # kite: low-HP units retreat toward home base
+        # zergling=35hp hydralisk=80hp mutalisk=80hp; 30% = ~10/24/24
+        home = bases[0] if bases else (my_units(st) or [None])[0]
+        if home:
+            for u in army:
+                hp_low = (u["type"] == ZERGLING and u["hp"] < 12) or                          (u["type"] in (HYDRALISK, MUTALISK) and u["hp"] < 25)
+                if hp_low:
+                    cmds.append({"cmd": "move", "unit": u["index"],
+                                 "x": home["x"], "y": home["y"]})
+        log("[combat] army=%d->target foe#%s hp=%d" % (
+            len(army), tgt_foe["index"], tgt_foe["hp"]))
+    # strategic push: LLM decides when to push (prompt has game state)
+    # macro layer only provides info, doesn't force attacks
+    elif len(army) >= 10 and time.time() - memory.get("last_attack", 0) > 45:
+        # enough force and cooldown passed: push enemy base
         tgt = enemy_center(st)
         if tgt:
             for u in army:
                 cmds.append({"cmd": "attack_move", "unit": u["index"],
                              "x": tgt[0], "y": tgt[1]})
             memory["last_attack"] = time.time()
-            log("[macro] attack -> (%d,%d) army=%d (lings=%d hydras=%d)"
-                % (tgt[0], tgt[1], len(army), len(lings), len(hydras)))
-    # harassment: 8+ lings, send 3 to enemy mineral line, keep rest home
-    # this is NOT a push — it kills 1-2 workers and forces the enemy to
-    # pull army back, buying us time to build up.
-    elif (len(lings) >= 8 and len(army) >= 8
-          and time.time() - memory.get("last_harass", 0) > 25
-          and not ready):
-        # find enemy mineral line: nearest visible mineral cluster to enemy base
-        eb = enemy_center(st)
-        if eb:
-            ms = minerals(st)
-            if ms:
-                # pick minerals nearest to enemy base
-                enemy_mins = sorted(ms, key=lambda m: dist2(m, {"x": eb[0], "y": eb[1]}))
-                if enemy_mins:
-                    hx = enemy_mins[0]["x"]
-                    hy = enemy_mins[0]["y"]
-                    # send 3 lings, keep 5+ home
-                    harassers = lings[:3]
-                    for u in harassers:
-                        cmds.append({"cmd": "attack_move", "unit": u["index"],
-                                     "x": hx, "y": hy})
-                    memory["last_harass"] = time.time()
-                    log("[harass] 3 lings -> enemy mineral (%d,%d) army=%d" % (
-                        hx, hy, len(army)))
-    elif not ready:
-        memory["blocked"] = memory["blocked"] or (
-            "等兵力 %d/%d" % (len(army), gate))
+            log("[push] army=%d -> enemy base (%d,%d)" % (
+                len(army), tgt[0], tgt[1]))
 
     # remember which drone is on build duty so nothing re-tasks it
     for c in cmds:
