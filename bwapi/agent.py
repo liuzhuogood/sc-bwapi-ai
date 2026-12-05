@@ -856,6 +856,8 @@ BUILD_ORDERS = {
         # the Lair/Spire step comes BEFORE the expansion (an expansion costs
         # 300 minerals and one drone and delayed the spire past the end of the
         # match in versus3).
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["hydras"]},
         {"id": "lair", "label": "升二级基地", "stage": "科技",
          "morph": LAIR, "minerals": 150, "gas": 100, "need": ["den"]},
         {"id": "spire", "label": "飞龙塔", "stage": "科技",
@@ -863,8 +865,6 @@ BUILD_ORDERS = {
         {"id": "mutas", "label": "6条飞龙", "stage": "兵力",
          "train": MUTALISK, "minerals": 100, "gas": 100, "count": 6,
          "need": ["spire"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["spire"]},
     ],
 }
 
@@ -1041,23 +1041,28 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
         a = {"sid": sid, "n": 0, "tile": None, "t0": 0.0, "drone": None}
         memory["build_try"] = a
 
-    pending = a["tile"] is not None and now - a["t0"] < ttl
+    # use the tile the bridge ACTUALLY placed (lastBuild), not the anchor
+    # we requested — build_near lets the bridge pick the nearest legal tile,
+    # which may differ from the anchor we sent.
+    lb = st.get("lastBuild") or {}
+    actual_tile = (lb.get("x"), lb.get("y")) if lb.get("type") == btype else a["tile"]
+    pending = actual_tile is not None and now - a["t0"] < ttl
     if pending:
         rj = st.get("lastReject") or {}
         refused = (rj.get("type") == btype
                    and rj.get("frame", -1) >= a.get("frame", 1 << 30)
-                   and (rj.get("x"), rj.get("y")) == a["tile"])
+                   and (rj.get("x"), rj.get("y")) == actual_tile)
         d = [u for u in my_units(st) if u["index"] == a.get("drone")]
-        # measured 2026-12-04: an accepted Zerg build flips the drone to order
-        # 30 (DroneStartBuild) within ~2 s; a refused tile leaves it mining
-        # (orders 79..90) forever, so don't burn the whole ttl on a dead tile.
-        stuck = (not refused and d and now - a["t0"] > 3.0
+        # an accepted Zerg build flips the drone to order 30 (DroneStartBuild)
+        # within ~2 s; a refused tile leaves it mining/idle forever.
+        # give 8s for the drone to walk to the tile and start building.
+        stuck = (not refused and d and now - a["t0"] > 5.0
                  and (d[0]["order"] in MINING_ORDERS
                       or d[0]["order"] in IDLE_ORDERS))
         if not refused and not stuck:
             memory["blocked"] = "等%s建造中" % label
             if d:
-                tx, ty = a["tile"]
+                tx, ty = actual_tile
                 dd = ((d[0]["x"] - tx * 32) ** 2 + (d[0]["y"] - ty * 32) ** 2) ** 0.5
                 log("[macro] %s pending %.1fs drone=%d order=%d at (%d,%d) "
                     "dist_to_tile=%.0f px" % (
@@ -1069,15 +1074,16 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
             return []
         if refused:
             log("[macro] %s: bridge refused tile (%d,%d): %s" % (
-                sid, a["tile"][0], a["tile"][1], rj.get("why")))
+                sid, actual_tile[0], actual_tile[1], rj.get("why")))
         else:
             log("[macro] %s: tile (%d,%d) refused by the game (drone order %s "
-                "still mining/idle after 3s) -> next tile" % (
-                    sid, a["tile"][0], a["tile"][1],
+                "still mining/idle after 5s) -> next tile" % (
+                    sid, actual_tile[0], actual_tile[1],
                     d[0]["order"] if d else "gone"))
     elif a["tile"] is not None:
         log("[macro] %s: tile (%d,%d) produced nothing in %.0fs -> next tile" % (
-            sid, a["tile"][0], a["tile"][1], ttl))
+            sid, actual_tile[0] if actual_tile else a["tile"][0],
+            actual_tile[1] if actual_tile else a["tile"][1], ttl))
 
     gas_ids = set(memory.get("gas_hint", {}))
     free = [u for u in (dr or []) if u["index"] not in gas_ids]
@@ -1220,7 +1226,9 @@ def macro_commands(st, memory):
                           key=lambda d: dist2(d, extractor[0]))[:need]
             hint = memory.setdefault("gas_hint", {})
             for d in cand:
-                cmds.append({"cmd": "gather", "unit": d["index"],
+                # UC_GATHER is silently ignored on an Extractor (measured);
+                # right-click is the reliable "go take gas" order
+                cmds.append({"cmd": "right_click_unit", "unit": d["index"],
                              "target": extractor[0]["index"]})
                 hint[d["index"]] = time.time()
             # a drone on build duty must not be pulled onto gas mid-walk
@@ -1319,6 +1327,24 @@ def macro_commands(st, memory):
                 ls = ls[1:]
             elif supply_left < 1:
                 memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
+
+    # 3b) surplus minerals: if >800 and no build pending, expand or train army
+    if mins > 800 and not step and len(bases) < 3 and dr:
+        # no build order step left and lots of minerals: expand
+        if time.time() - memory.get("last_expand", 0) > 15:
+            nat = natural_target(st)
+            if nat:
+                cluster, base0 = nat
+                tiles = expansion_tiles(cluster, base0, st)
+                if tiles:
+                    tx, ty = tiles[memory.get("expand_try", 0) % len(tiles)]
+                    d = pick_builder(dr, (tx, ty), memory)
+                    cmds.append({"cmd": "build", "unit": d["index"], "x": tx,
+                                 "y": ty, "extra": HATCHERY})
+                    memory["expand_try"] = memory.get("expand_try", 0) + 1
+                    memory["last_expand"] = time.time()
+                    log("[expand] surplus minerals -> %s tile (%d,%d)" % (
+                        nat[0] if nat else "?", tx, ty))
 
     # 4) spend surplus larva on army: 4 lings push the step forward, then any
     #    extra money goes into a defensive pack so nothing sits idle.
