@@ -2220,7 +2220,11 @@ def main():
     link = Link(args.port)
     link.accept()
     st = link.poll() or wait_in_game(link, 30)
-    send_flags(link)
+    if not link.dead:
+        try:
+            send_flags(link)
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            log("[link] send_flags failed (%s), will retry after game starts" % exc)
     click_xy = None
     if args.click:
         a, b = args.click.split(",")
