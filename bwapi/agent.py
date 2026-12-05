@@ -1371,10 +1371,12 @@ def macro_commands(st, memory):
                 log("[defense] threat=%d army=%d -> intercept (%d,%d)" % (
                     len(threat), len(army_def), tx, ty))
 
-    # 5) attack: wait for a real force, then keep pushing
+    # 5) attack: wait for a real force, then push or harass
     army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
     hydras = [u for u in my if u["type"] == HYDRALISK]
-    gate = memory.get("attack_min", 6)
+    lings = [u for u in my if u["type"] == ZERGLING]
+    gate = memory.get("attack_min", 10)
+    # main push: need 10+ units or 4+ hydras, and 30s cooldown
     ready = len(army) >= gate or len(hydras) >= 4
     if ready and time.time() - memory.get("last_attack", 0) > 30:
         tgt = enemy_center(st)
@@ -1384,7 +1386,31 @@ def macro_commands(st, memory):
                              "x": tgt[0], "y": tgt[1]})
             memory["last_attack"] = time.time()
             log("[macro] attack -> (%d,%d) army=%d (lings=%d hydras=%d)"
-                % (tgt[0], tgt[1], len(army), len(ling), len(hydras)))
+                % (tgt[0], tgt[1], len(army), len(lings), len(hydras)))
+    # harassment: 8+ lings, send 3 to enemy mineral line, keep rest home
+    # this is NOT a push — it kills 1-2 workers and forces the enemy to
+    # pull army back, buying us time to build up.
+    elif (len(lings) >= 8 and len(army) >= 8
+          and time.time() - memory.get("last_harass", 0) > 25
+          and not ready):
+        # find enemy mineral line: nearest visible mineral cluster to enemy base
+        eb = enemy_center(st)
+        if eb:
+            ms = minerals(st)
+            if ms:
+                # pick minerals nearest to enemy base
+                enemy_mins = sorted(ms, key=lambda m: dist2(m, {"x": eb[0], "y": eb[1]}))
+                if enemy_mins:
+                    hx = enemy_mins[0]["x"]
+                    hy = enemy_mins[0]["y"]
+                    # send 3 lings, keep 5+ home
+                    harassers = lings[:3]
+                    for u in harassers:
+                        cmds.append({"cmd": "attack_move", "unit": u["index"],
+                                     "x": hx, "y": hy})
+                    memory["last_harass"] = time.time()
+                    log("[harass] 3 lings -> enemy mineral (%d,%d) army=%d" % (
+                        hx, hy, len(army)))
     elif not ready:
         memory["blocked"] = memory["blocked"] or (
             "等兵力 %d/%d" % (len(army), gate))
@@ -2126,7 +2152,7 @@ def main():
     ap.add_argument("--build-order", default="hydra",
                     choices=sorted(BUILD_ORDERS),
                     help="which build order the macro layer walks")
-    ap.add_argument("--attack-min", type=int, default=6,
+    ap.add_argument("--attack-min", type=int, default=10,
                     help="wait for this many army units before pushing out")
     ap.add_argument("--macro-interval", type=float, default=2.0,
                     help="seconds between build-order ticks")
