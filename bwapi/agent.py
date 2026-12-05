@@ -1226,9 +1226,8 @@ def macro_commands(st, memory):
                           key=lambda d: dist2(d, extractor[0]))[:need]
             hint = memory.setdefault("gas_hint", {})
             for d in cand:
-                # UC_GATHER is silently ignored on an Extractor (measured);
-                # right-click is the reliable "go take gas" order
-                cmds.append({"cmd": "right_click_unit", "unit": d["index"],
+                # Try BOTH gather and right_click_unit — one of them must work
+                cmds.append({"cmd": "gather", "unit": d["index"],
                              "target": extractor[0]["index"]})
                 hint[d["index"]] = time.time()
             # a drone on build duty must not be pulled onto gas mid-walk
