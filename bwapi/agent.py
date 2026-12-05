@@ -82,6 +82,23 @@ HIVES = (HATCHERY, LAIR, HIVE)
 MINING_ORDERS = set(range(79, 90))  # Harvest1..ReturnMinerals
 IDLE_ORDERS = {3}                   # PlayerGuard
 
+# experience.md lessons are appended to SYSTEM_PROMPT at startup so the model
+# starts every game knowing what went wrong last time.
+def _load_experience_suffix():
+    exp = os.path.join(HERE, "experience", "experience.md")
+    if not os.path.exists(exp):
+        return ""
+    try:
+        with open(exp, "r") as f:
+            txt = f.read().strip()
+        if not txt or txt.startswith("#"):
+            lines = [l for l in txt.split("\n") if l.strip().startswith("- ")]
+            if lines:
+                return "\n\nPast lessons (from previous games):\n" + "\n".join(lines[:8])
+    except Exception:
+        pass
+    return ""
+
 SYSTEM_PROMPT = (
     "You control a Zerg base in StarCraft: Brood War. Reply with ONLY one "
     "JSON object, no prose, no markdown:\n"
@@ -97,11 +114,13 @@ SYSTEM_PROMPT = (
     '{"cmd":"build","index":<drone index>,"type":142,"x":<tile>,"y":<tile>}\n'
     '{"cmd":"attack_move","index":<unit index>,"x":<pixel>,"y":<pixel>}\n'
     '{"cmd":"noop"}\n'
-    "Ids: Drone=41 Overlord=42 Zergling=37 Spawning_Pool=142. build x/y are "
-    "map tiles (32 px each). Never invent unit indices. Build order: 8-9 "
-    "drones mining, Spawning Pool at 200 minerals, then Zerglings; send the "
-    "army (attack_move) once you have 6 or more."
-)
+    "Ids: Drone=41 Overlord=42 Zergling=37 Spawning_Pool=142 Hydralisk=38 "
+    "Mutalisk=43. build x/y are map tiles (32 px each). Never invent unit "
+    "indices. Build order: 16 drones mining, Spawning Pool at 150 minerals, "
+    "Extractor, 4 gas drones, then Zerglings; Hydralisk Den, 6 Hydralisks, "
+    "Lair, Spire, 6 Mutalisks, expansion. Attack at 6+ army units. If enemy "
+    "units are near your base, retreat drones and intercept."
+    + _load_experience_suffix())
 
 
 def log(msg):
@@ -202,6 +221,17 @@ def prompt_state(st, memory):
             "army back to your own base." % (
                 eb[0], eb[1], max(0, eb[0] - r), min(st["mapWidth"] * 32, eb[0] + r),
                 max(0, eb[1] - r), min(st["mapHeight"] * 32, eb[1] + r)))
+    # visible enemy units (fog of war hides most of the map, but what we
+    # CAN see is actionable: retreat drones, intercept, or dodge the attack)
+    foes = [u for u in st.get("units", [])
+            if u["player"] != st["self"]
+            and u["type"] not in MINERAL_TYPES and u["type"] != 188]
+    if foes:
+        lines.append("ENEMY UNITS visible: " + ", ".join(
+            "%s(%d) hp=%d (%d,%d)" % (
+                TYPE_NAMES.get(u["type"], "?"), u["type"], u["hp"],
+                u["x"], u["y"]) for u in foes[:8]))
+
     lines.append("Goal: keep at least 4 drones mining, make drones with spare "
                  "minerals and larva, add an Overlord before supply runs out. "
                  "Reply with {\"idea\":\"...\",\"cmds\":[...]}; idea is your own "
@@ -801,11 +831,11 @@ def macro_hatch_tiles(st):
 BUILD_ORDERS = {
     "hydra": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
-         "build": SPAWNING_POOL, "minerals": 200, "need": []},
+         "build": SPAWNING_POOL, "minerals": 100, "need": []},
         {"id": "extractor", "label": "气矿", "stage": "前期经济",
          "extractor": True, "minerals": 50, "need": ["pool"]},
-        {"id": "gas3", "label": "3农民采气", "stage": "前期经济",
-         "gas_drones": 3, "need": ["extractor"]},
+        {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
+         "gas_drones": 4, "need": ["extractor"]},
         {"id": "lings", "label": "4条狗", "stage": "兵力",
          "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
         {"id": "den", "label": "刺蛇塔", "stage": "科技",
@@ -904,8 +934,15 @@ def step_done(step, st, memory):
 def block_reason(step, st, p, ls, dr, need_building=None):
     """Human readable reason the current step cannot start yet."""
     mins, gas = p.get("minerals", 0), p.get("gas", 0)
-    if mins < step.get("minerals", 0):
-        return "缺矿 %d/%d" % (mins, step.get("minerals", 0))
+    # 2026-12-06: for build steps, check the actual game cost (BUILDABLE)
+    # not the step's "minerals" field -- they can differ (pool step says 150
+    # but the game charges 200, so the step unblocked at 150 and every build
+    # attempt was rejected until 200).
+    cost = step.get("minerals", 0)
+    if step.get("build") and step["build"] in BUILDABLE:
+        cost = BUILDABLE[step["build"]]
+    if mins < cost:
+        return "缺矿 %d/%d" % (mins, cost)
     if gas < step.get("gas", 0):
         return "缺气 %d/%d" % (gas, step.get("gas", 0))
     if step.get("extractor") and not any(
@@ -1144,8 +1181,14 @@ def macro_commands(st, memory):
     # 2026-12-04: 9+4 was too thin for a long game - the ladder needs ~1700
     # minerals after the extractor (den 100, 6 hydras 450, lair 150, spire 200,
     # 6 mutas 600) and the larva/drone budget has to cover 3 gas miners too.
-    drone_cap = 11 + (4 if pool else 0) + (4 if len(bases) >= 2 else 0)
-    if len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1:
+    drone_cap = 16 + (4 if pool else 0) + (4 if len(bases) >= 2 else 0)
+    # 2026-12-06: when the current step is a train step (4条狗/6条刺蛇/6条飞龙),
+    # do NOT train drones — the larva must go to the step, not the economy.
+    # drone_cap=16+4=20 was eating every larva, so the step stayed blocked
+    # with "缺幼虫" forever (measured in logs/i1/agent_run_20261206-001823.log).
+    if len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1 \
+            and not (step is not None and "train" in step):
+
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
         ls = ls[1:]
 
@@ -1162,7 +1205,7 @@ def macro_commands(st, memory):
     if extractor and time.time() - memory.get("last_gas", 0) > 5:
         gm = gas_miners(st, memory)
         gas_ids = {d["index"] for d in gm}
-        need = 3 - len(gm)
+        need = 4 - len(gm)
         if need > 0:
             busy = gas_ids | reserved_units(memory)
             cand = sorted([d for d in dr if d["index"] not in busy],
@@ -1270,23 +1313,68 @@ def macro_commands(st, memory):
                 memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
 
     # 4) spend surplus larva on army: 4 lings push the step forward, then any
-    #    extra money goes into a defensive pack so nothing sits idle
+    #    extra money goes into a defensive pack so nothing sits idle.
+    #    2026-12-06: once the Hydralisk Den is up, spare larva goes to
+    #    hydralisks (75/25) not zerglings (50/0) — zerglings lose to hydras.
     ling = [u for u in my if u["type"] == ZERGLING]
     army_now = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
-    if (ls and mins >= 50 and supply_left >= 1 and len(ling) < 4
+    den = any(u["type"] == HYDRALISK_DEN for u in my)
+    if den and ls and mins >= 75 and gas >= 25 and supply_left >= 1:
+        cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": HYDRALISK})
+        ls = ls[1:]
+    elif (not den and ls and mins >= 50 and supply_left >= 1
+            and len(ling) < 4
             and step is not None and "train" not in step
             and any(u["type"] == SPAWNING_POOL for u in my)):
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
         ls = ls[1:]
-    elif (ls and mins >= 150 and supply_left >= 1 and not egg
+    elif (not den and ls and mins >= 150 and supply_left >= 1 and not egg
           and any(u["type"] == SPAWNING_POOL for u in my)
           and len(army_now) < 14):
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
 
+    # 4b) reactive defence: if enemy units are visible near our base, pull
+    #     drones back and emergency-train defenders.  Without this the AI keeps
+    #     building while the enemy army walks in and kills every drone.
+    home_base = bases[0] if bases else None
+    if home_base:
+        threat = [u for u in st.get("units", [])
+                  if u["player"] != st["self"]
+                  and u["type"] not in MINERAL_TYPES and u["type"] != 188
+                  and (u["x"] - home_base["x"]) ** 2
+                  + (u["y"] - home_base["y"]) ** 2 < 1200 * 1200]
+        if threat and time.time() - memory.get("last_defense", 0) > 8:
+            memory["last_defense"] = time.time()
+            # pull idle drones back to the base
+            for d in dr:
+                if d["order"] in IDLE_ORDERS or d["order"] not in MINING_ORDERS:
+                    cmds.append({"cmd": "move", "unit": d["index"],
+                                 "x": home_base["x"], "y": home_base["y"]})
+            # emergency train: hydralisk if den exists, else zergling
+            if ls and supply_left >= 1:
+                den = any(u["type"] == HYDRALISK_DEN for u in my)
+                if den and mins >= 75 and gas >= 25:
+                    cmds.append({"cmd": "train", "unit": ls[0]["index"],
+                                 "extra": HYDRALISK})
+                    ls = ls[1:]
+                elif mins >= 50 and any(u["type"] == SPAWNING_POOL for u in my):
+                    cmds.append({"cmd": "train", "unit": ls[0]["index"],
+                                 "extra": ZERGLING})
+            # send existing army to intercept
+            army_def = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
+            if army_def and threat:
+                tx = sum(t["x"] for t in threat) // len(threat)
+                ty = sum(t["y"] for t in threat) // len(threat)
+                for u in army_def:
+                    cmds.append({"cmd": "attack_move", "unit": u["index"],
+                                 "x": tx, "y": ty})
+                log("[defense] threat=%d army=%d -> intercept (%d,%d)" % (
+                    len(threat), len(army_def), tx, ty))
+
     # 5) attack: wait for a real force, then keep pushing
     army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
     hydras = [u for u in my if u["type"] == HYDRALISK]
-    gate = memory.get("attack_min", 8)
+    gate = memory.get("attack_min", 6)
     ready = len(army) >= gate or len(hydras) >= 4
     if ready and time.time() - memory.get("last_attack", 0) > 30:
         tgt = enemy_center(st)
@@ -1475,22 +1563,99 @@ def macro_loop(link, memory, interval, stop):
 class LLM(object):
     def __init__(self, name, kind, fn, timeout):
         self.name, self.kind, self.fn, self.timeout = name, kind, fn, timeout
+        self.history = []  # [(user_msg, assistant_msg), ...] for cross-round memory
 
     def ask(self, prompt):
         t0 = time.time()
         try:
             out = self.fn(prompt, self.timeout)
+            if out:
+                self.history.append((prompt, out))
+                if len(self.history) > 20:  # keep last 20 rounds
+                    self.history = self.history[-20:]
             return out, time.time() - t0, None
-        except Exception as exc:  # timeouts and non-zero exits land here
+        except Exception as exc:
             return None, time.time() - t0, "%s: %s" % (type(exc).__name__, exc)
 
 
-def run_cli(argv, prompt, timeout):
+def run_cli(argv, prompt, timeout, history=None):
+    # Prepend conversation history so the CLI LLM has cross-round memory
+    if history:
+        ctx = "\n".join(
+            "User: %s\nAssistant: %s" % (u, a[:200]) for u, a in history[-6:]
+        )
+        prompt = "[Previous conversation]\n%s\n\n[Current]\n%s" % (ctx, prompt)
     p = subprocess.run(argv, input=prompt, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, timeout=timeout, text=True)
     if p.returncode != 0:
         raise RuntimeError("exit %d: %s" % (p.returncode, p.stderr.strip()[-300:]))
     return p.stdout
+
+
+class PersistentPi(object):
+    """Keep one pi process alive across rounds so the model remembers the
+    conversation.  A new process per round is a blank mind every 4 s.
+
+    pi -p reads one prompt from stdin and prints one reply; we feed prompts
+    one at a time and keep reading until the prompt's end marker appears.
+    If the process dies we respawn it (the history is lost, but the game
+    continues with a fresh mind instead of freezing).
+    """
+
+    def __init__(self, argv):
+        self.argv = argv
+        self.proc = None
+        self.buf = ""
+        self._start()
+
+    def _start(self):
+        self.proc = subprocess.Popen(self.argv, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True,
+                                     bufsize=1)
+        self.buf = ""
+        log("[llm] persistent pi pid=%d" % self.proc.pid)
+
+    def __call__(self, prompt, timeout):
+        if self.proc is None or self.proc.poll() is not None:
+            self._start()
+        marker = "___END___"
+        try:
+            self.proc.stdin.write(prompt + "\n" + marker + "\n")
+            self.proc.stdin.flush()
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                line = self.proc.stdout.readline()
+                if not line:
+                    break
+                if marker in line:
+                    break
+                self.buf += line
+            if not self.buf.strip():
+                raise RuntimeError("pi returned empty")
+            reply = self.buf.strip()
+            self.buf = ""
+            return reply
+        except Exception as exc:
+            log("[llm] persistent pi failed: %s" % exc)
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+            self.proc = None
+            raise
+
+    def close(self):
+        if self.proc:
+            try:
+                self.proc.stdin.close()
+                self.proc.wait(timeout=3)
+            except Exception:
+                try:
+                    self.proc.kill()
+                except Exception:
+                    pass
+            self.proc = None
 
 
 def pi_gateway():
@@ -1518,7 +1683,7 @@ class KeepAliveHttp(object):
     close it and retry once on a new one so a stale socket never costs a round.
     """
 
-    def __init__(self, base, key, model, temperature=0.2):
+    def __init__(self, base, key, model, temperature=0.2, history_max=12):
         u = urllib.parse.urlparse(base.rstrip("/") + "/chat/completions")
         self.host = u.hostname
         self.port = u.port or (443 if u.scheme == "https" else 80)
@@ -1528,6 +1693,8 @@ class KeepAliveHttp(object):
         self.conn = None
         self.reconnects = 0
         self.stats = {"reconnects": 0, "calls": 0, "http_errors": 0}
+        self.history = []          # conversation memory: [(user, assistant), ...]
+        self.history_max = history_max
 
     def _reset(self):
         if self.conn is not None:
@@ -1543,10 +1710,16 @@ class KeepAliveHttp(object):
         self.conn = cls(self.host, self.port, timeout=timeout)
 
     def __call__(self, prompt, timeout):
+        # conversation history: the model sees what it decided last round and
+        # why, so its strategy is continuous instead of restarting every 4 s.
+        msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+        for u, a in self.history[-self.history_max:]:
+            msgs.append({"role": "user", "content": u})
+            msgs.append({"role": "assistant", "content": a})
+        msgs.append({"role": "user", "content": prompt})
         body = json.dumps({
             "model": self.model,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                         {"role": "user", "content": prompt}],
+            "messages": msgs,
             "temperature": self.temperature,
         })
         head = {"Content-Type": "application/json",
@@ -1583,7 +1756,9 @@ class KeepAliveHttp(object):
                     self.stats["http_errors"] += 1
                     raise RuntimeError("HTTP %d: %s" % (r.status, raw[:200]))
                 self.stats["calls"] += 1
-                return json.loads(raw.decode())["choices"][0]["message"]["content"]
+                reply = json.loads(raw.decode())["choices"][0]["message"]["content"]
+                self.history.append((prompt, reply))
+                return reply
             except (OSError, http.client.HTTPException, ValueError) as exc:
                 # transport-level: the socket is dead, rebuild it and try once,
                 # but only if there is enough budget left to be worth it
@@ -1653,8 +1828,15 @@ def detect_llm(args):
                 if "noop" in out:
                     label = name + ("@" + args.llm_model if name == "pi" and args.llm_model else "")
                     log("[llm] local CLI %s OK" % label)
-                    return LLM("cli:%s" % label, "cli",
-                               lambda p, t, a=argv: run_cli(a, p, t), args.llm_timeout)
+                    if name == "pi":
+                        # persistent process: the model keeps the conversation
+                        # alive across rounds instead of restarting every tick
+                        pers = PersistentPi(argv)
+                        return LLM("cli:%s (persistent)" % label, "cli",
+                                   pers, args.llm_timeout)
+                    else:
+                        return LLM("cli:%s" % label, "cli",
+                                   lambda p, t, a=argv: run_cli(a, p, t), args.llm_timeout)
             except Exception as exc:
                 log("[llm] local CLI %s failed: %s" % (name, exc))
     if args.llm in ("auto", "ssh") and args.ssh_host:
@@ -1944,7 +2126,7 @@ def main():
     ap.add_argument("--build-order", default="hydra",
                     choices=sorted(BUILD_ORDERS),
                     help="which build order the macro layer walks")
-    ap.add_argument("--attack-min", type=int, default=8,
+    ap.add_argument("--attack-min", type=int, default=6,
                     help="wait for this many army units before pushing out")
     ap.add_argument("--macro-interval", type=float, default=2.0,
                     help="seconds between build-order ticks")
@@ -2001,6 +2183,20 @@ def main():
     # the burned-in subtitles.  The first line carries the wall-clock anchor.
     strat_path = os.path.join(args.log_dir, "strategy-%s.log" % ts)
     sf = open(strat_path, "w")
+
+    # experience.md: lessons from previous games, injected into the LLM prompt
+    # so the model starts with awareness of past failures instead of learning
+    # the same mistakes every match.
+    exp_dir = os.path.join(HERE, "experience")
+    os.makedirs(exp_dir, exist_ok=True)
+    exp_path = os.path.join(exp_dir, "experience.md")
+    experience = ""
+    if os.path.exists(exp_path):
+        try:
+            with open(exp_path, "r") as ef:
+                experience = ef.read().strip()
+        except Exception:
+            pass
     sf.write("# start %.3f host=%s instance=%d follow=%s order=%s\n" % (
         time.time(), socket.gethostname(), args.instance, args.follow,
         args.build_order))
@@ -2048,6 +2244,18 @@ def main():
         rounds += 1
         t_round = time.time() - t_start
 
+        # game lost: no drones and no army for 30s means we cannot recover
+        dr_now = len(drones(st))
+        army_now = len([u for u in my_units(st)
+                        if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+        if dr_now == 0 and army_now == 0:
+            memory["_dead_since"] = memory.get("_dead_since", 0) or t_round
+            if t_round - memory["_dead_since"] > 30:
+                log("[game] LOST: no drones, no army for 30s -> exiting")
+                break
+        else:
+            memory["_dead_since"] = 0
+
         # ---- 1. verify what the previous round asked for
         effect = []
         for c in memory["pending"]:
@@ -2070,7 +2278,13 @@ def main():
         proposed, rejected, source = [], [], "llm"
         if llm is not None and not fallback:
             prompt = prompt_state(st, memory)
+            # Inject experience lessons at the start of each game
+            if rounds == 0 and memory.get("experience_text"):
+                prompt = memory["experience_text"] + "\n\n" + prompt
             raw_text, llm_sec, llm_err = llm.ask(prompt)
+            # Sync history to HTTP backend
+            if llm.kind == "http" and llm.fn is not None:
+                llm.fn.history = llm.history
             # the world moved on while the model was thinking: re-read and
             # validate against the newest snapshot before touching anything
             fresh = link.poll()
@@ -2116,8 +2330,8 @@ def main():
             my = my_units(st)
             if not any(u["type"] == SPAWNING_POOL for u in my) \
                     and not any(u["type"] == EGG for u in my) \
-                    and my_player(st).get("minerals", 0) < 200:
-                # hold the pool fund: no LLM unit spending until 200 minerals
+                    and my_player(st).get("minerals", 0) < 150:
+                # hold the pool fund: no LLM unit spending until 100 minerals
                 held = [c for c in proposed if c["cmd"] == "train"]
                 proposed = [c for c in proposed if c["cmd"] != "train"]
                 for c in held:
@@ -2158,6 +2372,8 @@ def main():
             sf.write(strat + "\n")
             sf.flush()
             log("[strategy] " + strat)
+
+
 
         brief = state_brief(st)
         lb = st.get("lastBuild") or {}
@@ -2213,6 +2429,7 @@ def main():
     sf.write("# end %.3f kills=%d losses=%d\n" % (
         time.time(), combat["kills"], combat["losses"]))
     sf.close()
+
     final = {"rounds": rounds, "seconds": round(time.time() - t_start, 1),
              "llm": llm.name if llm else "rules", "fallback_used": fallback,
              "llm_backend_stats": getattr(llm, "fn", None).stats
@@ -2223,6 +2440,65 @@ def main():
              "follow": args.follow,
              "series": series,
              "final_state": state_brief(st), "final_units": st.get("units", [])}
+# generate experience.md: concise rules learned from this game.
+    # not logs — just the lesson, so the next game starts smarter.
+    try:
+        rules = []
+        fs = final["final_state"]
+        # rule: did we reach the tech chain?
+        reached = memory.get("stage", "")
+        if reached in ("科技", "扩张", "后期"):
+            rules.append("科技链推进到「%s」，建造顺序有效" % reached)
+        else:
+            rules.append("卡在「%s」，科技链没跑完" % reached)
+        # rule: economy sufficiency
+        drone_count = fs.get("drones", 0)
+        if drone_count < 12:
+            rules.append("农民不足 %d 个，经济太薄" % drone_count)
+        elif drone_count >= 18:
+            rules.append("农民 %d 个，经济充足" % drone_count)
+        # rule: gas income
+        gas = fs.get("gas", 0)
+        if gas < 200:
+            rules.append("气矿收入不足（终态 %d），科技链卡气" % gas)
+        # rule: combat outcome
+        kills, losses = combat["kills"], combat["losses"]
+        if losses > kills and losses > 3:
+            rules.append("战斗亏损 %d > 击杀 %d，防守失败" % (losses, kills))
+        elif kills > losses and kills > 3:
+            rules.append("战斗击杀 %d > 亏损 %d，进攻有效" % (kills, losses))
+        if combat.get("lost_by_type", {}).get("Zerg_Zergling", 0) > 5:
+            rules.append("狗损失过多，考虑更早出刺蛇")
+        if combat.get("lost_by_type", {}).get("Zerg_Drone", 0) > 3:
+            rules.append("农民损失 %d 个，被敌方突袭" % combat["lost_by_type"]["Zerg_Drone"])
+        # rule: supply stalls
+        supply = fs.get("supply", "?")
+        if supply and "18/" in str(supply):
+            rules.append("人口长期卡在 18，人口管理有问题")
+        # rule: build failures from macro log
+        build_fails = 0
+        if os.path.exists(strat_path):
+            with open(strat_path, "r") as sf2:
+                for ln in sf2:
+                    if "建造点被拒" in ln or "all.*candidate tiles failed" in ln:
+                        build_fails += 1
+        if build_fails > 2:
+            rules.append("建造点被拒 %d 次，creep 边缘问题" % build_fails)
+        # write: keep last 10 rules max, deduplicated
+        seen = set()
+        with open(exp_path, "w") as ef:
+            ef.write("# 经验规则（每局追加，最多保留 10 条）\n\n")
+            for r in rules:
+                if r not in seen:
+                    seen.add(r)
+                    ef.write("- %s\n" % r)
+            ef.write("\n# 上一局终态: 矿=%d 气=%d 农民=%d 击杀=%d 损失=%d\n" % (
+                fs.get("minerals", 0), fs.get("gas", 0),
+                fs.get("drones", 0), kills, losses))
+        log("[experience] %d rules -> %s" % (len(rules), exp_path))
+    except Exception as exc:
+        log("[experience] failed: %s" % exc)
+    
     json.dump(final, open(sum_path, "w"), indent=1)
     lf.close()
     print("[done] %s" % json.dumps(final["final_state"]))
