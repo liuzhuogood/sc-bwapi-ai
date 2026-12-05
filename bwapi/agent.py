@@ -2452,13 +2452,13 @@ def main():
         else:
             rules.append("卡在「%s」，科技链没跑完" % reached)
         # rule: economy sufficiency
-        drone_count = fs.get("drones", 0)
+        drone_count = fs.get("drones") or 0
         if drone_count < 12:
             rules.append("农民不足 %d 个，经济太薄" % drone_count)
         elif drone_count >= 18:
             rules.append("农民 %d 个，经济充足" % drone_count)
         # rule: gas income
-        gas = fs.get("gas", 0)
+        gas = fs.get("gas") or 0
         if gas < 200:
             rules.append("气矿收入不足（终态 %d），科技链卡气" % gas)
         # rule: combat outcome
@@ -2493,8 +2493,8 @@ def main():
                     seen.add(r)
                     ef.write("- %s\n" % r)
             ef.write("\n# 上一局终态: 矿=%d 气=%d 农民=%d 击杀=%d 损失=%d\n" % (
-                fs.get("minerals", 0), fs.get("gas", 0),
-                fs.get("drones", 0), kills, losses))
+                fs.get("minerals") or 0, fs.get("gas") or 0,
+                fs.get("drones") or 0, kills, losses))
         log("[experience] %d rules -> %s" % (len(rules), exp_path))
     except Exception as exc:
         log("[experience] failed: %s" % exc)
