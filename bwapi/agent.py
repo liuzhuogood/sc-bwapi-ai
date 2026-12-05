@@ -1195,7 +1195,7 @@ def macro_commands(st, memory):
     # 2026-12-04: 9+4 was too thin for a long game - the ladder needs ~1700
     # minerals after the extractor (den 100, 6 hydras 450, lair 150, spire 200,
     # 6 mutas 600) and the larva/drone budget has to cover 3 gas miners too.
-    drone_cap = 16 + (4 if pool else 0) + (4 if len(bases) >= 2 else 0)
+    drone_cap = 14 + (2 if pool else 0) + (2 if len(bases) >= 2 else 0)
     # 2026-12-06: when the current step is a train step (4条狗/6条刺蛇/6条飞龙),
     # do NOT train drones — the larva must go to the step, not the economy.
     # drone_cap=16+4=20 was eating every larva, so the step stayed blocked
@@ -1328,8 +1328,11 @@ def macro_commands(st, memory):
             elif supply_left < 1:
                 memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
 
-    # 3b) surplus minerals: if >800 and no build pending, expand or train army
-    if mins > 800 and not step and len(bases) < 3 and dr:
+    # 3b) surplus minerals: if >500 and (no build step OR step is train-only),
+    #     expand — the AI should not sit on 3000+ minerals while waiting for
+    #     mutalisks to train.
+    step_is_train = step is not None and "train" in step and "build" not in step
+    if mins > 500 and (not step or step_is_train) and len(bases) < 3 and dr:
         # no build order step left and lots of minerals: expand
         if time.time() - memory.get("last_expand", 0) > 15:
             nat = natural_target(st)
