@@ -65,19 +65,9 @@ sleep 4
 "$V" "${GU[@]}" runProgramInGuest "$VMX" -noWait \
   "C:\\Windows\\system32\\cmd.exe" "/c C:\\sc-ai\\start_ai_clean.bat"
 
-# 5) click through title screen -> game select -> tips dialog
-#    The title screen needs a click on "Single Player" (300,462) before the
-#    tips dialog (196,262) appears.  Without this the game sits at frame=0.
-#    We try clicks first, then fall back to Enter key if clicks don't work.
-( for n in $(seq 1 20); do
-    sleep 3
-    # try clicking Single Player
-    python3 ../input.py --instance "$INST" click 300 462 >/dev/null 2>&1 || true
-    sleep 2
-    # try clicking tips OK
-    python3 ../input.py --instance "$INST" click 196 262 >/dev/null 2>&1 || true
-    # fallback: Enter key
-    python3 ../input.py --instance "$INST" key enter >/dev/null 2>&1 || true
-  done ) >/dev/null 2>&1 &
-echo "[solo] bridge + game started; watch: tail -f $log"
+# 5) NOTE: title screen clicking is done MANUALLY by the caller.
+#    The old auto-clicker kept clicking after the game started, which
+#    interfered with gameplay and killed the agent (WinError 10054).
+#    Caller should press Enter 5-10 times after ~25s to get past the title.
+echo "[solo] bridge + game started; manually press Enter to pass title screen"
 echo "$log"
