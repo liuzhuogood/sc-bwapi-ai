@@ -1056,7 +1056,7 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
         # an accepted Zerg build flips the drone to order 30 (DroneStartBuild)
         # within ~2 s; a refused tile leaves it mining/idle forever.
         # give 8s for the drone to walk to the tile and start building.
-        stuck = (not refused and d and now - a["t0"] > 5.0
+        stuck = (not refused and d and now - a["t0"] > 8.0
                  and (d[0]["order"] in MINING_ORDERS
                       or d[0]["order"] in IDLE_ORDERS))
         if not refused and not stuck:
@@ -1077,7 +1077,7 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
                 sid, actual_tile[0], actual_tile[1], rj.get("why")))
         else:
             log("[macro] %s: tile (%d,%d) refused by the game (drone order %s "
-                "still mining/idle after 5s) -> next tile" % (
+                "still mining/idle after 8s) -> next tile" % (
                     sid, actual_tile[0], actual_tile[1],
                     d[0]["order"] if d else "gone"))
     elif a["tile"] is not None:
