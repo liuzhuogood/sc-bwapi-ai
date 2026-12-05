@@ -1,0 +1,22 @@
+pid 1980
+handle 1904 err 0
+section size 33017856  sizeof(GameData) 33017040  padding 816 (must be 0..4095)
+sizeof PlayerData 5788  UnitData 336  RegionData 1068
+prefix: revision=4676 isDebug=False instanceID=1 botAPM=4/8 forceCount=5 playerCount=3 initialUnitCount=133
+offsets: players=188 units=69648 frameCount=3446084 mapName=3446922 isInGame=10586540 self=10586600 commandCount=32242628 unitCommandCount=32482632
+mapName(read)='\x06B\x05e\x06n\x05z\x06e\x05n\x06e\x051.1' mapWidth=128 mapHeight=112 isInGame=True self=0 selectedUnitCount=0
+'Benzene1.1' found at [3446922]  predicted mapName=3446922  match=True
+  ints at hit-530 (mapWidth/mapHeight): (128, 112)  struct read: 128/112  match=True
+player[0] name='[ www.iccup.com ]' race=0 force=0 minerals=50 gas=0 supply=8/18 participating=False
+player[1] name='Garm Brood' race=0 force=0 minerals=0 gas=0 supply=0/0 participating=False
+player[2] name='Neutral' race=0 force=4 minerals=0 gas=0 supply=0/0 participating=False
+unit[4] id=0 player=0 type=35 pos=(3758,506) hp=25 order=77 idle=True
+unit[5] id=0 player=0 type=131 pos=(3808,464) hp=1250 order=23 idle=True
+unit[6] id=0 player=2 type=176 pos=(4000,400) hp=100000 order=23 idle=True
+unit[7] id=0 player=0 type=41 pos=(3956,553) hp=40 order=3 idle=True
+unit[8] id=0 player=0 type=41 pos=(3856,512) hp=40 order=3 idle=True
+unit[9] id=0 player=0 type=41 pos=(3832,512) hp=40 order=3 idle=True
+unit[14] id=0 player=0 type=41 pos=(3768,512) hp=40 order=3 idle=True
+unit[16] id=0 player=0 type=35 pos=(3803,510) hp=25 order=77 idle=True
+existing units: 19
+

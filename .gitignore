@@ -1,0 +1,12 @@
+# local VM artefacts / evidence (kept on the host, not in git)
+logs/
+videos/
+*.mp4
+*.png
+*.jpg
+*.stats.json
+subs.ass
+*.bak*
+__pycache__/
+*.pyc
+.DS_Store

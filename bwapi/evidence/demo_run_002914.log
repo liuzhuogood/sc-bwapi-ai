@@ -1,0 +1,12 @@
+listening on 0.0.0.0:2019
+bridge from 172.16.196.128:1035
+sent EnableFlag(UserInput)+EnableFlag(CompleteMapInformation)
+IN_GAME: frame=0     inGame=True  map='\x06B\x05e\x06n\x05z\x06e\x05n\x06e\x051.1' min=50   gas=0   supply=8/18 units=19
+ok  0.068s
+ok  0.077s
+RUNNING: frame=4     inGame=True  map='\x06B\x05e\x06n\x05z\x06e\x05n\x06e\x051.1' min=50   gas=0   supply=8/18 units=19
+map='\x06B\x05e\x06n\x05z\x06e\x05n\x06e\x051.1' w=128 h=112 self=0 frame=4
+players: [(0, '[ www.iccup.com ]', 50, 0, 8, 18), (1, 'Garm Brood', 0, 0, 0, 0), (2, 'Neutral', 0, 0, 0, 0)]
+worker index=7 id=0 type=41 at (3872,482) -> move to (3968,578)
+RESULT: MOVE APPLIED
+evidence: /Users/liuzhuo/sc-vm/ai/bwapi/evidence/demo_20261202-002914.json /Users/liuzhuo/sc-vm/ai/bwapi/evidence/demo_20261202-002914.jsonl
