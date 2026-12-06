@@ -2032,6 +2032,11 @@ def macro_commands(st, memory):
         log("[combat] army=%d->target foe#%s hp=%d" % (
             len(army), tgt_foe["index"], tgt_foe["hp"]))
     # strategic push: push enemy base when army is strong enough
+    if len(army) > 0 and not memory.get("_push_debugged"):
+        memory["_push_debugged"] = True
+        log("[push-debug] army=%d attack_min=%d last_attack=%.0f" % (
+            len(army), memory.get("attack_min", 10),
+            time.time() - memory.get("last_attack", 0)))
     if (len(army) >= memory.get("attack_min", 10)
           and time.time() - memory.get("last_attack", 0) > 45):
         # 1v2: don't push until second base is ready — need a fallback
