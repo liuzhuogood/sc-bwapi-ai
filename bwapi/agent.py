@@ -1341,15 +1341,12 @@ def colonies_sunken(my):
 
 
 def pick_builder(dr, tile, memory):
-    """Nearest idle SCV/drone (not mining, not building), rotating among the
-    three nearest on retries so a stuck builder cannot block the step
-    forever.  None when no drone is available."""
+    """Nearest drone, rotating among the three nearest on retries so a stuck
+    builder cannot block the step forever.  None when no drone is available."""
     if not dr:
         return None
-    # skip units currently building (order 0=idle, 3=gather; other = building)
     cand = sorted(dr, key=lambda u: dist2(u, {"x": tile[0] * 32,
                                               "y": tile[1] * 32}))
-    cand = [u for u in cand if u.get("order", 0) in (0, 3)]
     if not cand:
         return None
     k = memory.get("builder_rot", 0)
