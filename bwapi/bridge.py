@@ -736,15 +736,75 @@ def main():
     last_send = 0.0
     pending = b""
     outbuf = b""
+    game_num = 0
     while True:
         if not pipe.send(1):
             log("pipe write failed err=%d" % ctypes.get_last_error())
-            return 1
+            # game ended: wait for a new game instance instead of exiting
+            log("game %d ended, waiting for next game..." % game_num)
+            sock.send(json.dumps({"event": "game_end", "game": game_num}).encode() + b"\n")
+            sock.flush()
+            time.sleep(2)
+            gd, pipe, err = open_game()
+            while gd is None:
+                time.sleep(1.0)
+                gd, pipe, err = open_game()
+            log("attached to new game instance")
+            game_num += 1
+            # re-handshake
+            t0 = time.time()
+            while True:
+                code = pipe.recv()
+                if code == 2:
+                    break
+                if code is not None:
+                    log("greeting code=%r" % code)
+                if time.time() - t0 > 60:
+                    log("no greeting from server")
+                    return 1
+            log("handshake complete for game %d" % game_num)
+            sock.send(json.dumps({"event": "game_start", "game": game_num}).encode() + b"\n")
+            sock.flush()
+            last_send = 0.0
+            outbuf = b""
+            continue
         while True:
             code = pipe.recv()
             if code is None:
                 log("pipe read failed err=%d" % ctypes.get_last_error())
-                return 1
+                # game ended: same recovery as above
+                log("game %d ended (pipe read), waiting for next..." % game_num)
+                try:
+                    sock.send(json.dumps({"event": "game_end", "game": game_num}).encode() + b"\n")
+                    sock.flush()
+                except Exception:
+                    pass
+                time.sleep(2)
+                gd, pipe, err = open_game()
+                while gd is None:
+                    time.sleep(1.0)
+                    gd, pipe, err = open_game()
+                log("attached to new game instance")
+                game_num += 1
+                t0 = time.time()
+                while True:
+                    code = pipe.recv()
+                    if code == 2:
+                        break
+                    if code is not None:
+                        log("greeting code=%r" % code)
+                    if time.time() - t0 > 60:
+                        log("no greeting from server")
+                        return 1
+                log("handshake complete for game %d" % game_num)
+                try:
+                    sock.send(json.dumps({"event": "game_start", "game": game_num}).encode() + b"\n")
+                    sock.flush()
+                except Exception:
+                    pass
+                last_send = 0.0
+                outbuf = b""
+                break
             if code == 2:
                 break
             log("unexpected code=%r" % code)

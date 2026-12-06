@@ -2157,6 +2157,7 @@ class Link(object):
         self.lock = threading.Lock()
         self.send_lock = threading.Lock()
         self.thread = None
+        self.events = []  # {"event": "game_end"/"game_start", ...}
 
     def accept(self, timeout=300):
         self.srv.settimeout(timeout)
@@ -2194,14 +2195,24 @@ class Link(object):
                     pass
             if newest is not None:
                 with self.lock:
-                    self.latest = newest
-                    self.latest_t = time.time()
+                    if isinstance(newest, dict) and newest.get("event"):
+                        self.events.append(newest)
+                    else:
+                        self.latest = newest
+                        self.latest_t = time.time()
                     self.lines += n
 
     def poll(self):
         """Newest state seen so far (never blocks)."""
         with self.lock:
             return self.latest
+
+    def poll_event(self):
+        """Pop the next event (game_end / game_start), or None."""
+        with self.lock:
+            if self.events:
+                return self.events.pop(0)
+            return None
 
     def age(self):
         with self.lock:
@@ -2308,6 +2319,40 @@ def dismiss_tips(link, st, click_xy):
 # --------------------------------------------------------------------------
 # main loop
 # --------------------------------------------------------------------------
+def _restart_from_menu(link):
+    """Walk the game back to the menu and start a new game.
+
+    2026-12-06: the user wants the game loaded ONCE — after a game ends
+    we go back to the title screen and start a new match from there,
+    instead of killing StarCraft.exe and reloading everything (~40 s).
+    The bridge stays alive; it will find the new game instance in the
+    shared-memory table when BWAPI creates one.
+    """
+    import subprocess as sp
+    log("[restart] sending Enter to exit to menu...")
+    for _ in range(3):
+        sp.call([sys.executable, INPUT_PY, "key", "enter"],
+                stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        time.sleep(3)
+    # click Single Player to start a new game
+    log("[restart] clicking Single Player (300,462)...")
+    for _ in range(5):
+        sp.call([sys.executable, INPUT_PY, "click", "300", "462"],
+                stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        time.sleep(4)
+    # wait for the game to actually start (frame > 0)
+    log("[restart] waiting for new game...")
+    t0 = time.time()
+    while time.time() - t0 < 120:
+        s = link.poll()
+        if s and s.get("inGame") and s.get("frame", 0) > 0:
+            log("[restart] new game started frame=%d" % s["frame"])
+            return True
+        time.sleep(2)
+    log("[restart] timeout waiting for new game")
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--instance", type=int, choices=(1, 2), default=1,
@@ -2459,6 +2504,43 @@ def main():
         if link.dead:
             log("[link] DEAD after %d rounds: %s" % (rounds, link.dead))
             break
+        # handle bridge events (game_end / game_start)
+        ev = link.poll_event()
+        if ev:
+            if ev.get("event") == "game_end":
+                log("[event] game %s ended" % ev.get("game"))
+                # reset for the next game
+                memory["done"] = set()
+                memory["stage"] = ""
+                memory["blocked"] = ""
+                memory["_dead_since"] = 0
+                memory["_prev_foes"] = 0
+                memory["_min_bucket"] = -1
+                memory["_army_bucket"] = -1
+                memory["pending"] = []
+                last_sig = None
+                next_llm_at = 0.0
+                rounds = 0
+                combat["kills"] = 0
+                combat["losses"] = 0
+                combat["by_kill"] = {}
+                combat["by_loss"] = {}
+                # send inputs to go back to menu and start a new game
+                log("[event] sending restart inputs...")
+                for _ in range(3):
+                    subprocess.call([sys.executable, INPUT_PY, "key", "enter"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    time.sleep(3)
+                for _ in range(5):
+                    subprocess.call([sys.executable, INPUT_PY, "click", "300", "462"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    time.sleep(4)
+                log("[event] restart inputs sent, waiting for game_start...")
+            elif ev.get("event") == "game_start":
+                log("[event] game %s started" % ev.get("game"))
+                # inject experience for the new game
+                if memory.get("experience_text"):
+                    pass  # already in memory
         s = link.poll()
         if s is not None:
             st = s
@@ -2484,6 +2566,31 @@ def main():
         sig = (p_now.get("minerals", 0) // 50, p_now.get("gas", 0) // 25,
                p_now.get("supplyUsed", 0), army_now, foes_now,
                memory.get("stage", ""))
+
+        # ---- world-driven events: force an LLM round when something
+        #      important happens, regardless of the signature or next_llm_at
+        event = None
+        # 1) enemy attack: visible enemy units appeared or grew sharply
+        prev_foes = memory.get("_prev_foes", 0)
+        if foes_now > 0 and foes_now != prev_foes:
+            event = "ENEMY: %d visible (was %d)" % (foes_now, prev_foes)
+        memory["_prev_foes"] = foes_now
+        # 2) mineral milestone: crossed a 200-mineral boundary
+        min_bucket = p_now.get("minerals", 0) // 200
+        if min_bucket != memory.get("_min_bucket", -1):
+            if memory.get("_min_bucket", -1) >= 0:
+                event = event or "MINERALS: crossed %d" % (min_bucket * 200)
+            memory["_min_bucket"] = min_bucket
+        # 3) army milestone: crossed a 5-unit boundary (5, 10, 15, 20...)
+        army_bucket = army_now // 5
+        if army_bucket != memory.get("_army_bucket", -1):
+            if memory.get("_army_bucket", -1) >= 0 and army_now > 0:
+                event = event or "ARMY: reached %d units" % army_now
+            memory["_army_bucket"] = army_bucket
+        if event:
+            log("[event] %s -> forcing LLM round" % event)
+            next_llm_at = 0.0  # bypass the model's self-scheduled delay
+
         if sig == last_sig and time.time() < next_llm_at:
             # nothing the model must react to yet: skip this round
             continue
@@ -2498,8 +2605,32 @@ def main():
         if dr_now == 0 and army_now == 0:
             memory["_dead_since"] = memory.get("_dead_since", 0) or t_round
             if t_round - memory["_dead_since"] > 30:
-                log("[game] LOST: no drones, no army for 30s -> exiting")
-                break
+                log("[game] LOST: no drones, no army for 30s -> restarting from menu")
+                # restart from menu (don't kill the game); experience is
+                # saved once at the end of the last game
+                restarts = memory.get("_restarts", 0) + 1
+                if restarts > 5:
+                    log("[game] too many restarts (%d), giving up" % restarts)
+                    break
+                memory["_restarts"] = restarts
+                log("[game] restart #%d from menu..." % restarts)
+                ok = _restart_from_menu(link)
+                if not ok:
+                    log("[game] restart failed, exiting")
+                    break
+                # reset game state for the new game
+                memory["done"] = set()
+                memory["stage"] = ""
+                memory["blocked"] = ""
+                memory["_dead_since"] = 0
+                memory["_prev_foes"] = 0
+                memory["_min_bucket"] = -1
+                memory["_army_bucket"] = -1
+                memory["pending"] = []
+                last_sig = None
+                next_llm_at = 0.0
+                log("[game] restart ok, continuing")
+                continue
         else:
             memory["_dead_since"] = 0
 
