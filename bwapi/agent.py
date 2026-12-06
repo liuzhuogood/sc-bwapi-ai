@@ -797,7 +797,7 @@ def rules_commands(st, memory):
               and u.get("isCompleted", True)]
         supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
         if (cc and supply_left >= 1 and p.get("minerals", 0) >= 50
-                and len(drones(st)) < 8):
+                and len(drones(st)) < 5):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
         ls = larvas(st)
