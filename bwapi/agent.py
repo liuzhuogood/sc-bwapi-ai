@@ -1239,11 +1239,18 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     anchor: (hx,hy) for build_near when tiles is None
     """
     now = time.time()
-    if any(u["type"] == btype and u.get("isCompleted", True)
-           for u in my_units(st)):
+    # check for completed OR under-construction buildings of this type
+    if any(u["type"] == btype for u in my_units(st)):
+        if any(u["type"] == btype and u.get("isCompleted", True)
+               for u in my_units(st)):
+            memory["build_try"] = None
+            memory.pop("pending_btype", None)
+            memory.setdefault("built", set()).add("built_" + sid)
+            return []
+        # under construction: mark as pending, don't build another
         memory["build_try"] = None
         memory.pop("pending_btype", None)
-        memory.setdefault("built", set()).add("built_" + sid)
+        memory["blocked"] = "等%s建造中" % label
         return []
     a = memory.get("build_try") or {}
     if a.get("sid") != sid:
