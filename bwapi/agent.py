@@ -1397,7 +1397,7 @@ def macro_commands(st, memory):
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": HYDRALISK})
         ls = ls[1:]
     elif (not den and ls and mins >= 50 and supply_left >= 1
-            and len(ling) < 4
+            and len(ling) < 10
             and step is not None and "train" not in step
             and any(u["type"] == SPAWNING_POOL for u in my)):
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
