@@ -2571,6 +2571,10 @@ def main():
                 memory["_prev_foes"] = 0
                 memory["_min_bucket"] = -1
                 memory["_army_bucket"] = -1
+                memory["_supply_full"] = False
+                memory["_nuke_warned"] = False
+                memory["_prev_larva"] = 0
+                memory["_gas_bucket"] = -1
                 memory["pending"] = []
                 last_sig = None
                 next_llm_at = 0.0
@@ -2624,6 +2628,8 @@ def main():
         # ---- world-driven events: force an LLM round when something
         #      important happens, regardless of the signature or next_llm_at
         event = None
+        sup_used = p_now.get("supplyUsed", 0)
+        sup_total = p_now.get("supplyTotal", 0)
         # 1) enemy attack: visible enemy units appeared or grew sharply
         prev_foes = memory.get("_prev_foes", 0)
         if foes_now > 0 and foes_now != prev_foes:
@@ -2641,6 +2647,40 @@ def main():
             if memory.get("_army_bucket", -1) >= 0 and army_now > 0:
                 event = event or "ARMY: reached %d units" % army_now
             memory["_army_bucket"] = army_bucket
+        # 4) supply full: population cap reached — must make overlord
+        was_full = memory.get("_supply_full", False)
+        is_full = sup_total > 0 and sup_used >= sup_total
+        if is_full and not was_full:
+            event = event or "SUPPLY FULL: %d/%d — make overlord!" % (sup_used, sup_total)
+        elif not is_full and was_full:
+            event = event or "SUPPLY OPENED: %d/%d — train army" % (sup_used, sup_total)
+        memory["_supply_full"] = is_full
+        # 5) nuke threat: enemy overlords moving toward our base
+        enemy_ol = [u for u in st.get("units", [])
+                    if u["player"] != st["self"] and u["type"] == OVERLORD]
+        if enemy_ol and not memory.get("_nuke_warned", False):
+            # overlords near our base = possible nuke delivery
+            our_base = hives(st)
+            if our_base:
+                bx, by = our_base[0]["x"], our_base[0]["y"]
+                close_ol = [u for u in enemy_ol
+                           if ((u["x"] - bx) ** 2 + (u["y"] - by) ** 2) ** 0.5 < 600]
+                if close_ol:
+                    event = event or "NUKE: %d enemy overlords near base!" % len(close_ol)
+                    memory["_nuke_warned"] = True
+        elif not enemy_ol:
+            memory["_nuke_warned"] = False
+        # 6) larvae available: free larvae to spend
+        larva_now = len(larvas(st))
+        if larva_now > 0 and larva_now != memory.get("_prev_larva", 0):
+            event = event or "LARVAE: %d available" % larva_now
+        memory["_prev_larva"] = larva_now
+        # 7) gas milestone: crossed a 100-gas boundary
+        gas_bucket = p_now.get("gas", 0) // 100
+        if gas_bucket != memory.get("_gas_bucket", -1):
+            if memory.get("_gas_bucket", -1) >= 0:
+                event = event or "GAS: crossed %d" % (gas_bucket * 100)
+            memory["_gas_bucket"] = gas_bucket
         if event:
             log("[event] %s -> forcing LLM round" % event)
             next_llm_at = 0.0  # bypass the model's self-scheduled delay
@@ -2680,6 +2720,10 @@ def main():
                 memory["_prev_foes"] = 0
                 memory["_min_bucket"] = -1
                 memory["_army_bucket"] = -1
+                memory["_supply_full"] = False
+                memory["_nuke_warned"] = False
+                memory["_prev_larva"] = 0
+                memory["_gas_bucket"] = -1
                 memory["pending"] = []
                 last_sig = None
                 next_llm_at = 0.0
