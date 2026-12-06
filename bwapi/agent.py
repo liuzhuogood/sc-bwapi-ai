@@ -1501,21 +1501,26 @@ def macro_commands(st, memory):
             else:
                 tgt = enemy_center(st)
                 if tgt:
-                    for u in army:
+                    # keep 5 units as home guard — don't send the entire army
+                    reserve = 5 if memory.get("build_order") == "1v2" else 0
+                    push_army = army[reserve:] if reserve < len(army) else []
+                    for u in push_army:
                         cmds.append({"cmd": "attack_move", "unit": u["index"],
                                      "x": tgt[0], "y": tgt[1]})
                     memory["last_attack"] = time.time()
-                    log("[push] army=%d -> enemy base (%d,%d)" % (
-                        len(army), tgt[0], tgt[1]))
+                    log("[push] army=%d reserve=%d -> enemy base (%d,%d)" % (
+                        len(army), reserve, tgt[0], tgt[1]))
         else:
             tgt = enemy_center(st)
             if tgt:
-                for u in army:
+                reserve = 5 if memory.get("build_order") == "1v2" else 0
+                push_army = army[reserve:] if reserve < len(army) else []
+                for u in push_army:
                     cmds.append({"cmd": "attack_move", "unit": u["index"],
                                  "x": tgt[0], "y": tgt[1]})
                 memory["last_attack"] = time.time()
-                log("[push] army=%d -> enemy base (%d,%d)" % (
-                    len(army), tgt[0], tgt[1]))
+                log("[push] army=%d reserve=%d -> enemy base (%d,%d)" % (
+                    len(army), reserve, tgt[0], tgt[1]))
 
     # remember which drone is on build duty so nothing re-tasks it
     for c in cmds:
