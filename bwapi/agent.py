@@ -1812,20 +1812,23 @@ class TmuxLLM(object):
         return resp
 
     def _extract_response(self, prompt):
+        # The reply is the LAST JSON object in the pane — the newest thing
+        # on screen.  Find the last line starting with { and collect until
+        # the closing }.
         out = self._capture()
         lines = out.split("\n")
-        prompt_start = prompt[:40].replace('"', '\\"')
-        resp_lines = []
-        found = False
-        for line in lines:
-            if not found and prompt_start[:20] in line:
-                found = True
-                continue
-            if found:
-                if line.strip() == ">" or line.strip().startswith("pi>"):
-                    break
-                resp_lines.append(line)
-        return "\n".join(resp_lines).strip()
+        for i in range(len(lines) - 1, -1, -1):
+            s = lines[i].strip()
+            if s.startswith("{") and "}" in s:
+                return s
+            if s.startswith("{") and "}" not in s:
+                buf = [s]
+                for j in range(i + 1, len(lines)):
+                    buf.append(lines[j].strip())
+                    if "}" in lines[j]:
+                        return " ".join(buf)
+                break
+        return ""
 
     def close(self):
         import subprocess as sp
