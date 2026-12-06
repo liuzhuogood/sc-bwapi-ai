@@ -234,7 +234,7 @@ def prompt_state(st, memory):
                 TYPE_NAMES.get(u["type"], "?"), u["type"], u["hp"],
                 u["x"], u["y"]) for u in foes[:8]))
 
-    army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
+    army = [u for u in own if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
     lines.append("Army: %d units (%d lings, %d hydras, %d mutas)" % (
         len(army), len([u for u in army if u["type"] == ZERGLING]),
         len([u for u in army if u["type"] == HYDRALISK]),
@@ -1408,7 +1408,7 @@ def macro_commands(st, memory):
                     len(threat), len(army_def), tx, ty))
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
-    army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
+    army = [u for u in own if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
     hydras = [u for u in my if u["type"] == HYDRALISK]
     lings = [u for u in my if u["type"] == ZERGLING]
     # visible enemy units (fog of war hides most, but what we see is actionable)
@@ -1721,6 +1721,117 @@ class PersistentPi(object):
                 except Exception:
                     pass
             self.proc = None
+
+
+class TmuxLLM(object):
+    """Multi-round LLM in a tmux session.
+
+    Starts `pi -i` in a detached tmux pane, sends each round's prompt
+    with `tmux send-keys`, reads the reply with `tmux capture-pane`.
+    The process stays alive so the model sees the full conversation
+    history — no HTTP, no per-round spawn.
+    """
+
+    def __init__(self, session="sc-llm", llm="pi", model=None):
+        self.session = session
+        self.llm = llm
+        self.model = model
+        self._start()
+        self._prime()
+
+    def _start(self):
+        import subprocess as sp
+        # reuse an existing session (e.g. one opened in a Terminal for the
+        # human to watch the reasoning); only create a new one if missing
+        try:
+            sp.run(["tmux", "has-session", "-t", self.session],
+                   capture_output=True, timeout=3)
+            log("[llm] tmux session %s already exists, reusing" % self.session)
+            return
+        except Exception:
+            pass
+        cmd = [self.llm]
+        if self.llm == "pi" and self.model:
+            cmd += ["--model", self.model]
+        if self.llm == "pi":
+            cmd += ["--system-prompt", SYSTEM_PROMPT]
+        shell_cmd = " ".join(cmd)
+        sp.call(["tmux", "new-session", "-d", "-s", self.session, shell_cmd])
+        log("[llm] tmux session %s started: %s" % (self.session, " ".join(cmd)))
+        time.sleep(3)
+
+    def _prime(self):
+        import subprocess as sp
+        marker = "___READY___"
+        sp.call(["tmux", "send-keys", "-t", self.session, "Reply with exactly: %s" % marker, "Enter"])
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            out = self._capture()
+            if marker in out:
+                log("[llm] tmux LLM primed OK")
+                return
+            time.sleep(1)
+        log("[llm] tmux LLM prime timeout, continuing anyway")
+
+    def _capture(self):
+        import subprocess as sp
+        r = sp.run(["screen", "-S", self.session, "-X", "hardcopy", "/tmp/sc_llm_screen.txt"],
+                    capture_output=True, text=True, timeout=5)
+        try:
+            return open("/tmp/sc_llm_screen.txt").read()
+        except:
+            return ""
+        return r.stdout or ""
+
+    def _send(self, text):
+        import subprocess as sp
+        chunks = [text[i:i+400] for i in range(0, len(text), 400)]
+        for c in chunks:
+            sp.call(["tmux", "send-keys", "-t", self.session, c])
+        sp.call(["tmux", "send-keys", "-t", self.session, "Enter"])
+
+    def __call__(self, prompt, timeout):
+        import subprocess as sp
+        self._send(prompt)
+        deadline = time.time() + timeout
+        prev_lines = 0
+        stable_count = 0
+        while time.time() < deadline:
+            out = self._capture()
+            lines = out.strip().split("\n")
+            if len(lines) == prev_lines:
+                stable_count += 1
+            else:
+                stable_count = 0
+            prev_lines = len(lines)
+            if stable_count >= 3:
+                break
+            time.sleep(0.5)
+        resp = self._extract_response(prompt)
+        log("[llm] tmux reply (%d chars): %s" % (len(resp), resp[:120]))
+        return resp
+
+    def _extract_response(self, prompt):
+        out = self._capture()
+        lines = out.split("\n")
+        prompt_start = prompt[:40].replace('"', '\\"')
+        resp_lines = []
+        found = False
+        for line in lines:
+            if not found and prompt_start[:20] in line:
+                found = True
+                continue
+            if found:
+                if line.strip() == ">" or line.strip().startswith("pi>"):
+                    break
+                resp_lines.append(line)
+        return "\n".join(resp_lines).strip()
+
+    def close(self):
+        import subprocess as sp
+        sp.call(["tmux", "kill-session", "-t", self.session],
+                stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        log("[llm] tmux session killed")
 
 
 def pi_gateway():
@@ -2106,20 +2217,44 @@ def wait_in_game(link, limit=240, click_xy=None):
     """
     st, t0 = None, time.time()
     last_click = 0.0
+    last_enter = 0.0
+    last_title_click = 0.0
     while time.time() - t0 < limit:
         s = link.poll()
         if s:
             st = s
         if st and st.get("inGame") and st.get("frame", 0) > 0:
             return st
-        if click_xy and time.time() - last_click > 3.0:
+        now = time.time()
+        # The title screen comes FIRST and only reacts to Enter (clicking the
+        # tips-dialog coordinate does nothing there); the tips dialog then
+        # reacts to Enter or the click.  Pressing Enter every 5 s walks
+        # through both screens automatically (2026-12-06: manual Enter
+        # pressing wasted ~50 s per run).
+        if now - last_enter > 5.0:
+            subprocess.call([sys.executable, INPUT_PY, "key", "enter"],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+            last_enter = now
+            log("[wait] Enter pressed frame=%s" % (
+                st.get("frame") if st else None))
+        if click_xy and now - last_click > 3.0:
             subprocess.call([sys.executable, INPUT_PY, "click",
                              str(click_xy[0]), str(click_xy[1])],
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
-            last_click = time.time()
+            last_click = now
             log("[wait] click %s frame=%s" % (
                 click_xy, st.get("frame") if st else None))
+        # the title screen itself only reacts to a click on "Single Player"
+        # (300,462) — Enter alone does nothing there (measured 2026-12-06)
+        if now - last_title_click > 4.0:
+            subprocess.call([sys.executable, INPUT_PY, "click", "300", "462"],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+            last_title_click = now
+            log("[wait] click Single Player (300,462) frame=%s" % (
+                st.get("frame") if st else None))
         if st and st.get("inGame"):
             return st
         if link.dead:
