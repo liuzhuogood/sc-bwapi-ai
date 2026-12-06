@@ -139,10 +139,14 @@ def merge(segs):
 
 
 def fit_budget(segs, max_dur):
-    """Shrink boring segments until the output fits max_dur."""
+    """Shrink boring segments until the output fits max_dur.
+
+    ffmpeg's actual output can run a few seconds longer than the estimate
+    (fps rounding in concat), so target a little under the cap."""
+    target = max_dur * 0.95
     while True:
         total = sum((e - s) / sp for s, e, sp, _ in segs)
-        if total <= max_dur:
+        if total <= target:
             return segs, total
         boring = [(s, e, sp) for s, e, sp, c in segs if sp > 1.0 and not c]
         if not boring:
@@ -159,8 +163,12 @@ def fit_budget(segs, max_dur):
         segs = merge(segs)
 
 
-def speed_chain(label, path, segs, fps, vid_dur):
-    """ffmpeg filter fragment that speeds each segment and concatenates."""
+def speed_chain(in_idx, segs, fps, vid_dur, out_label):
+    """ffmpeg filter fragment that speeds each segment and concatenates.
+
+    in_idx is the 0-based input index ([0:v], [1:v], ...), out_label is the
+    output pad name (e.g. "g_out").
+    """
     parts = []
     offset = 0.0
     for s, e, sp, _ in segs:
@@ -168,17 +176,17 @@ def speed_chain(label, path, segs, fps, vid_dur):
         e = max(s + 0.05, min(e, vid_dur))
         if e <= s:
             continue
-        parts.append("[%s]trim=start=%.3f:end=%.3f,"
+        parts.append("[%d:v]trim=start=%.3f:end=%.3f,"
                      "setpts=(PTS-STARTPTS)/%.4f+%.3f[v%d]"
-                     % (label, s, e, sp, offset, len(parts)))
+                     % (in_idx, s, e, sp, offset, len(parts)))
         offset += (e - s) / sp
     if not parts:
         return None, 0.0
     n = len(parts)
-    parts.append(";" + "".join("[v%d]" % i for i in range(n)) +
-                 "concat=n=%d:v=1:a=0,fps=%.2f[%s_out]"
-                 % (n, fps, label))
-    return "".join(parts), offset
+    chain = ";".join(parts)
+    chain += ";" + "".join("[v%d]" % i for i in range(n)) + \
+        "concat=n=%d:v=1:a=0,fps=%.2f[%s]" % (n, fps, out_label)
+    return chain, offset
 
 
 def main():
@@ -228,8 +236,7 @@ def main():
         log("nothing worth publishing")
         return 1
 
-    game_chain, game_out_dur = speed_chain("g", args.game, segs, game_fps,
-                                          game_dur)
+    game_chain, game_out_dur = speed_chain(0, segs, game_fps, game_dur, "g_out")
     if game_chain is None:
         log("empty speed chain for the game video")
         return 1
@@ -249,15 +256,14 @@ def main():
                     args.combat_speed))
             else:
                 segs_m = segs
-            tmux_chain, _ = speed_chain("t", args.tmux, segs_m, tmux_fps,
-                                        tmux_dur)
+            tmux_chain, _ = speed_chain(1, segs_m, tmux_fps, tmux_dur, "t_out")
             if tmux_chain:
                 filters.append(tmux_chain)
                 inputs = ["-i", args.game, "-i", args.tmux]
                 pip_h = max(90, int(game_h * args.pip))
                 filters.append("[g_out]split[g1][g2]")
                 filters.append(
-                    "[t_out]scale=-2:%d,drawbox=x=0:y=0:w=iw:h=th:"
+                    "[t_out]scale=-2:%d,drawbox=x=0:y=0:w=iw:h=ih:"
                     "color=white@0.6:thickness=2,setsar=1[t_scaled]" % pip_h)
                 filters.append(
                     "[g2][t_scaled]overlay=W-w-14:H-h-14:shortest=0[v_pip]")
@@ -275,7 +281,7 @@ def main():
             filters.append(
                 "[%s]drawtext=fontfile=%s:text='加速 %.0fx':fontsize=22:"
                 "fontcolor=yellow:box=1:boxcolor=black@0.6:x=14:y=14:"
-                "enable='between=t,%.3f,%.3f'[b%d]"
+                "enable='between(t,%.3f,%.3f)'[b%d]"
                 % (prev, args.font, sp, t_badge, t_badge + d / sp, i))
             prev = "b%d" % i
         t_badge += (e - s) / sp
@@ -283,6 +289,7 @@ def main():
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "warning", "-y"] + inputs + [
         "-filter_complex", ";".join(filters),
         "-map", "[%s]" % prev,
+        "-t", "%.3f" % total,
         "-c:v", "libx264", "-preset", "medium", "-crf", "22",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart", args.out]
     log("ffmpeg -filter_complex ...")

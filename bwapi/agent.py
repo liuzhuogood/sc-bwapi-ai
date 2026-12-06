@@ -1395,7 +1395,9 @@ def macro_commands(st, memory):
         if (supply_left <= 5 and mins >= 150 and bases
                 and time.time() > memory.get("supply_depot_until", 0)
                 and supply_total < 200):
-            anchor = (bases[0]["x"] // 32, bases[0]["y"] // 32)
+            # offset anchor so build_near has room to search (CC center
+            # often has 0 legal tiles at map edge)
+            anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
             cmds.extend(try_build_step(memory, "supply_depot_auto", "补给站",
                                        SUPPLY_DEPOT, st, dr, anchor=anchor))
             memory["supply_depot_until"] = time.time() + 15
@@ -1503,7 +1505,8 @@ def macro_commands(st, memory):
                 memory["blocked"] = "看不到气矿"
         elif step.get("build"):
             if bases and dr:
-                anchor = (bases[0]["x"] // 32, bases[0]["y"] // 32)
+                # offset anchor for build_near search room
+                anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
                 cmds.extend(try_build_step(memory, sid, step["label"],
                                           step["build"], st, dr,
                                           anchor=anchor))
@@ -1739,10 +1742,10 @@ def macro_commands(st, memory):
             if (threat and len(bunkers) < 4 and mins >= 100
                     and time.time() - memory.get("last_bunker_build", 0) > 10):
                 bx, by = home_base["x"] // 32, home_base["y"] // 32
-                d = pick_builder(dr, (bx + 3, by), memory)
+                d = pick_builder(dr, (bx + 5, by), memory)
                 if d:
                     cmds.append({"cmd": "build_near", "unit": d["index"],
-                                 "x": bx + 3, "y": by, "extra": BUNKER,
+                                 "x": bx + 5, "y": by, "extra": BUNKER,
                                  "skip": memory.get("bunker_try", 0)})
                     memory["bunker_try"] = memory.get("bunker_try", 0) + 1
                     memory["last_bunker_build"] = time.time()
@@ -1788,10 +1791,10 @@ def macro_commands(st, memory):
             if (threat and len(turrets) < 4 and mins >= 125
                     and time.time() - memory.get("last_turret_build", 0) > 10):
                 bx, by = home_base["x"] // 32, home_base["y"] // 32
-                d = pick_builder(dr, (bx - 3, by), memory)
+                d = pick_builder(dr, (bx - 1, by + 5), memory)
                 if d:
                     cmds.append({"cmd": "build_near", "unit": d["index"],
-                                 "x": bx - 3, "y": by, "extra": MISSILE_TURRET,
+                                 "x": bx - 1, "y": by + 5, "extra": MISSILE_TURRET,
                                  "skip": memory.get("turret_try", 0)})
                     memory["turret_try"] = memory.get("turret_try", 0) + 1
                     memory["last_turret_build"] = time.time()
