@@ -841,14 +841,15 @@ def macro_hatch_tiles(st):
 # The LLM only picks the plan (--build-order), never the individual steps.
 # --------------------------------------------------------------------------
 BUILD_ORDERS = {
-    # 1v2: two computers rush early zerglings; get pool + lings out FIRST
-    # for defense, THEN extractor/gas.  attack_min raised so the AI does not
-    # send a 4-ling wave at two bases (suicide).
+    # 1v2: two computers rush early zerglings; get pool + 4 lings out FIRST
+    # for defense, THEN extractor/gas.  Prioritise hydralisks over zergling
+    # aggression: 4 lings defend, 8 hydras attack.  attack_min=15 so the AI
+    # does not send a small wave at two bases (suicide).
     "1v2": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
          "build": SPAWNING_POOL, "minerals": 100, "need": []},
-        {"id": "lings", "label": "6条狗", "stage": "兵力",
-         "train": ZERGLING, "minerals": 50, "count": 6, "need": ["pool"]},
+        {"id": "lings", "label": "4条狗", "stage": "兵力",
+         "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
         {"id": "extractor", "label": "气矿", "stage": "前期经济",
          "extractor": True, "minerals": 50, "need": ["pool"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
@@ -856,13 +857,13 @@ BUILD_ORDERS = {
         {"id": "den", "label": "刺蛇塔", "stage": "科技",
          "build": HYDRALISK_DEN, "minerals": 100, "gas": 100,
          "need": ["pool", "extractor"]},
-        {"id": "hydras", "label": "6条刺蛇", "stage": "兵力",
-         "train": HYDRALISK, "minerals": 75, "gas": 25, "count": 6,
+        {"id": "hydras", "label": "8条刺蛇", "stage": "兵力",
+         "train": HYDRALISK, "minerals": 75, "gas": 25, "count": 8,
          "need": ["den"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["hydras"]},
         {"id": "lair", "label": "升二级基地", "stage": "科技",
          "morph": LAIR, "minerals": 150, "gas": 100, "need": ["den"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["hydras"]},
         {"id": "spire", "label": "飞龙塔", "stage": "科技",
          "build": SPIRE, "minerals": 200, "gas": 150, "need": ["lair"]},
         {"id": "mutas", "label": "6条飞龙", "stage": "兵力",
@@ -1475,16 +1476,37 @@ def macro_commands(st, memory):
             len(army), tgt_foe["index"], tgt_foe["hp"]))
     # strategic push: LLM decides when to push (prompt has game state)
     # macro layer only provides info, doesn't force attacks
-    elif len(army) >= 10 and time.time() - memory.get("last_attack", 0) > 45:
-        # enough force and cooldown passed: push enemy base
-        tgt = enemy_center(st)
-        if tgt:
-            for u in army:
-                cmds.append({"cmd": "attack_move", "unit": u["index"],
-                             "x": tgt[0], "y": tgt[1]})
-            memory["last_attack"] = time.time()
-            log("[push] army=%d -> enemy base (%d,%d)" % (
-                len(army), tgt[0], tgt[1]))
+    elif (len(army) >= memory.get("attack_min", 10)
+          and time.time() - memory.get("last_attack", 0) > 45):
+        # Don't push if enemies are near our base — defend instead
+        home_base = bases[0] if bases else None
+        if home_base:
+            near_threat = [u for u in st.get("units", [])
+                           if u["player"] != st["self"]
+                           and u["type"] not in MINERAL_TYPES
+                           and u["type"] != 188
+                           and (u["x"] - home_base["x"]) ** 2
+                           + (u["y"] - home_base["y"]) ** 2 < 900 * 900]
+            if near_threat:
+                log("[push] skipped: %d enemies near base, defending" % len(near_threat))
+            else:
+                tgt = enemy_center(st)
+                if tgt:
+                    for u in army:
+                        cmds.append({"cmd": "attack_move", "unit": u["index"],
+                                     "x": tgt[0], "y": tgt[1]})
+                    memory["last_attack"] = time.time()
+                    log("[push] army=%d -> enemy base (%d,%d)" % (
+                        len(army), tgt[0], tgt[1]))
+        else:
+            tgt = enemy_center(st)
+            if tgt:
+                for u in army:
+                    cmds.append({"cmd": "attack_move", "unit": u["index"],
+                                 "x": tgt[0], "y": tgt[1]})
+                memory["last_attack"] = time.time()
+                log("[push] army=%d -> enemy base (%d,%d)" % (
+                    len(army), tgt[0], tgt[1]))
 
     # remember which drone is on build duty so nothing re-tasks it
     for c in cmds:
