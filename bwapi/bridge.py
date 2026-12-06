@@ -29,15 +29,17 @@ import game_data_layout as L
 
 GAME_TABLE_NAME = "Local\\bwapi_shared_memory_game_list"
 
-# camera follow: Zerg buildings that count as "the base", and unit types that
-# are not part of the army (larva/egg/drone/overlord).
-BASE_TYPES = (131, 132, 133)
-NON_ARMY_TYPES = (35, 36, 41, 42)
+# camera follow: base buildings and non-army unit types (both races).
+BASE_TYPES = (131, 132, 133, 106)          # Hatchery/Lair/Hive + Command Center
+NON_ARMY_TYPES = (35, 36, 41, 42, 7)      # Larva/Egg/Drone/Overlord + SCV
 
 # tile footprints used to reject illegal build spots before they reach the game
 BUILD_SIZES = {131: (4, 3), 132: (4, 3), 133: (4, 3),
                135: (3, 2), 141: (3, 3), 139: (2, 2), 142: (3, 2), 149: (2, 2),
-               143: (2, 2)}   # creep colony (sunken morphs from it)
+               143: (2, 2),
+               # Terran
+               106: (3, 3), 109: (3, 2), 111: (4, 3), 113: (4, 3),
+               114: (4, 3), 124: (2, 2), 125: (3, 3), 122: (3, 2), 110: (2, 2)}
 GAS_BUILDINGS = (149, 110)   # Extractor / Refinery sit on a geyser
 
 # StarCraft's map viewport at 640x480 (the bottom ~120 px is the console/HUD).

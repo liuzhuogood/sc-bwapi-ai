@@ -69,7 +69,7 @@ def main():
 
     common = {
         "map": MAP if mode != "join" else "",
-        "race": "Zerg",
+        "race": "Terran" if mode == "terran1v2" else "Zerg",
         "game_type": "ONE_ON_ONE",
         "wait_for_time": "5000",
         "save_replay": "",
@@ -81,6 +81,10 @@ def main():
         auto = {"auto_menu": "SINGLE_PLAYER", "game": "BWAPI",
                 "enemy_count": "2", "enemy_race": "Zerg"}
         common["map"] = MAP_1V2
+    elif mode == "terran1v2":
+        auto = {"auto_menu": "SINGLE_PLAYER", "game": "BWAPI",
+                "enemy_count": "2", "enemy_race": "Terran"}
+        common["map"] = MAP_1V2
     elif mode == "host":
         auto = {"auto_menu": "LAN", "lan_mode": "Local Area Network (UDP)",
                 "game": "BWAPI", "wait_for_min_players": "2",
@@ -90,7 +94,7 @@ def main():
                 "game": "BWAPI", "wait_for_min_players": "2",
                 "wait_for_max_players": "2"}
     else:
-        raise SystemExit("mode must be solo|host|join|1v2")
+        raise SystemExit("mode must be solo|host|join|1v2|terran1v2")
     auto.update(common)
 
     lines = set_section(lines, "ai", {"ai": "bwapi-data/AI/dummy.dll"})

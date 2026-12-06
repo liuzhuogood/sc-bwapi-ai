@@ -37,6 +37,9 @@ if [ "$MODE" = "agent" ]; then
   if [ "$INI_MODE" = "1v2" ]; then
     HOSTCMD+=(--build-order 1v2 --attack-min 25)
   fi
+  if [ "$INI_MODE" = "terran1v2" ]; then
+    HOSTCMD+=(--build-order terran_1v2 --attack-min 25 --race terran)
+  fi
 else
   log="logs/i$INST/gas_run_$ts.log"
   HOSTCMD=(python3 -u gas_test.py --instance "$INST" --port "$PORT" --seconds 420)

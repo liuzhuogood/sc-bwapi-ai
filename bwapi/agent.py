@@ -61,6 +61,30 @@ HYDRALISK_DEN, SPIRE = 135, 141
 CREEP_COLONY, SUNKEN_COLONY = 143, 146   # BWAPI 4.1.1 UnitTypes (verified)
 MINERAL_TYPES = (176, 177, 178)
 GEYSER_TYPES = (188,)
+
+# --- Terran unit / building ids (verified against BWAPI 4.1.1 UnitType.h) ---
+SCV = 7
+MARINE = 0
+FIREBAT = 32
+MEDIC = 34
+VULTURE = 2
+GOLIATH = 3
+SIEGE_TANK_TANK = 5
+SIEGE_TANK_SIEGE = 30
+COMMAND_CENTER = 106
+SUPPLY_DEPOT = 109
+REFINERY = 110
+BARRACKS = 111
+FACTORY = 113
+STARPORT = 114
+MISSILE_TURRET = 124
+BUNKER = 125
+ENGINEERING_BAY = 122
+
+# RACE: "zerg" (default) or "terran".  Set once at startup; all race-specific
+# logic branches on this single variable.
+RACE = "zerg"
+
 TYPE_NAMES = {
     35: "Zerg_Larva", 36: "Zerg_Egg", 37: "Zerg_Zergling", 38: "Zerg_Hydralisk",
     41: "Zerg_Drone", 42: "Zerg_Overlord", 43: "Zerg_Mutalisk",
@@ -70,18 +94,57 @@ TYPE_NAMES = {
     143: "Zerg_Creep_Colony", 146: "Zerg_Sunken_Colony",
     176: "Mineral_Field", 177: "Mineral_Field", 178: "Mineral_Field",
     188: "Vespene_Geyser",
+    # Terran
+    7: "Terran_SCV", 0: "Terran_Marine", 32: "Terran_Firebat",
+    34: "Terran_Medic", 2: "Terran_Vulture", 3: "Terran_Goliath",
+    5: "Terran_Siege_Tank_Tank", 30: "Terran_Siege_Tank_Siege",
+    106: "Terran_Command_Center", 109: "Terran_Supply_Depot",
+    110: "Terran_Refinery", 111: "Terran_Barracks",
+    113: "Terran_Factory", 114: "Terran_Starport",
+    124: "Terran_Missile_Turret", 125: "Terran_Bunker",
+    122: "Terran_Engineering_Bay",
 }
 TRAINABLE = {DRONE: (50, 1), OVERLORD: (100, 2), ZERGLING: (50, 1),
-             HYDRALISK: (75, 25), MUTALISK: (100, 100)}
+             HYDRALISK: (75, 25), MUTALISK: (100, 100),
+             SCV: (50, 1), MARINE: (50, 1), FIREBAT: (50, 2),
+             MEDIC: (50, 1), VULTURE: (75, 2), GOLIATH: (200, 2)}
 ZH_NAMES = {DRONE: "农民", ZERGLING: "狗", HYDRALISK: "刺蛇",
             MUTALISK: "飞龙", OVERLORD: "宿主", LARVA: "幼虫",
             SPAWNING_POOL: "狗池", EXTRACTOR: "气矿", HATCHERY: "基地",
             LAIR: "二级基地", HYDRALISK_DEN: "刺蛇塔", SPIRE: "飞龙塔",
             EVOLUTION_CHAMBER: "进化腔", CREEP_COLONY: "蠕变菌落",
-             SUNKEN_COLONY: "地刺"}
+             SUNKEN_COLONY: "地刺",
+             # Terran
+             SCV: "SCV", MARINE: "枪兵", FIREBAT: "火兵",
+             MEDIC: "医疗兵", VULTURE: "蜘蛛雷", GOLIATH: "歌利亚",
+             SIEGE_TANK_TANK: "坦克", SIEGE_TANK_SIEGE: "攻城坦克",
+             COMMAND_CENTER: "指挥中心", SUPPLY_DEPOT: "补给站",
+             REFINERY: "精炼厂", BARRACKS: "兵营",
+             FACTORY: "工厂", STARPORT: "太空港",
+             MISSILE_TURRET: "导弹塔", BUNKER: "地堡",
+             ENGINEERING_BAY: "工程湾"}
 BUILDABLE = {SPAWNING_POOL: 200, EXTRACTOR: 50, EVOLUTION_CHAMBER: 75,
-             HYDRALISK_DEN: 100, SPIRE: 200}
+             HYDRALISK_DEN: 100, SPIRE: 200,
+             # Terran
+             SUPPLY_DEPOT: 150, BARRACKS: 150, REFINERY: 100,
+             FACTORY: 150, STARPORT: 150, MISSILE_TURRET: 125,
+             BUNKER: 100, ENGINEERING_BAY: 75, COMMAND_CENTER: 400}
 HIVES = (HATCHERY, LAIR, HIVE)
+
+# race-derived convenience tuples (after all constants are defined)
+if RACE == "terran":
+    WORKER = SCV
+    BASE_TYPES_SET = (COMMAND_CENTER,)
+    GAS_BUILDING = REFINERY
+    NON_COMBAT = (SCV,)
+    ARMY_TYPES = (MARINE, FIREBAT, VULTURE, GOLIATH, MEDIC)
+else:
+    WORKER = DRONE
+    BASE_TYPES_SET = HIVES
+    GAS_BUILDING = EXTRACTOR
+    NON_COMBAT = (DRONE, OVERLORD, LARVA, EGG)
+    ARMY_TYPES = (ZERGLING, HYDRALISK, MUTALISK)
+
 MINING_ORDERS = set(range(79, 90))  # Harvest1..ReturnMinerals
 IDLE_ORDERS = {3}                   # PlayerGuard
 
@@ -155,14 +218,23 @@ def minerals(st):
 
 
 def drones(st):
+    """Workers: Drone for Zerg, SCV for Terran."""
+    if RACE == "terran":
+        return [u for u in my_units(st) if u["type"] == SCV]
     return [u for u in my_units(st) if u["type"] == DRONE]
 
 
 def larvas(st):
+    """Larvae for Zerg; empty for Terran (trains from Barracks instead)."""
+    if RACE == "terran":
+        return []
     return [u for u in my_units(st) if u["type"] == LARVA]
 
 
 def hives(st):
+    """Main bases: Hatchery/Lair/Hive for Zerg, Command Center for Terran."""
+    if RACE == "terran":
+        return [u for u in my_units(st) if u["type"] == COMMAND_CENTER]
     return [u for u in my_units(st) if u["type"] in HIVES]
 
 
@@ -237,11 +309,18 @@ def prompt_state(st, memory):
                 TYPE_NAMES.get(u["type"], "?"), u["type"], u["hp"],
                 u["x"], u["y"]) for u in foes[:8]))
 
-    army = [u for u in own if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
-    lines.append("Army: %d units (%d lings, %d hydras, %d mutas)" % (
-        len(army), len([u for u in army if u["type"] == ZERGLING]),
-        len([u for u in army if u["type"] == HYDRALISK]),
-        len([u for u in army if u["type"] == MUTALISK])))
+    army = [u for u in own if u["type"] in ARMY_TYPES]
+    if RACE == "terran":
+        lines.append("Army: %d units (%d marines, %d firebats, %d vultures, %d goliaths)" % (
+            len(army), len([u for u in army if u["type"] == MARINE]),
+            len([u for u in army if u["type"] == FIREBAT]),
+            len([u for u in army if u["type"] == VULTURE]),
+            len([u for u in army if u["type"] == GOLIATH])))
+    else:
+        lines.append("Army: %d units (%d lings, %d hydras, %d mutas)" % (
+            len(army), len([u for u in army if u["type"] == ZERGLING]),
+            len([u for u in army if u["type"] == HYDRALISK]),
+            len([u for u in army if u["type"] == MUTALISK])))
     lines.append("Decide: push enemy base (attack_move), harass enemy "
                  "minerals, or defend (pull drones + attack threat). "
                  "Use attack to focus-fire a specific enemy unit. "
@@ -298,7 +377,7 @@ def validate(raw, st):
             return None, "attack_move needs integer x,y"
         if not (0 <= x < w and 0 <= y < h):
             return None, "attack_move target (%d,%d) outside map" % (x, y)
-        if u["type"] in (DRONE, OVERLORD, LARVA, EGG):
+        if u["type"] in NON_COMBAT:
             return None, "attack_move: unit %d is not a combat unit" % idx
         return {"cmd": "attack_move", "unit": idx, "x": x, "y": y}, None
 
@@ -311,7 +390,7 @@ def validate(raw, st):
             return None, "attack: target %d is not visible" % ti
         if target[0]["player"] == st["self"]:
             return None, "attack: target %d is my own unit" % ti
-        if u["type"] in (DRONE, OVERLORD, LARVA, EGG):
+        if u["type"] in NON_COMBAT:
             return None, "attack: unit %d is not a combat unit" % idx
         return {"cmd": "attack", "unit": idx, "target": ti}, None
 
@@ -325,15 +404,17 @@ def validate(raw, st):
             mi = num("target")
         if mi is None:
             return None, "gather needs a mineral index"
-        if u["type"] != DRONE:
-            return None, "gather: unit %d is not a Drone" % idx
+        if u["type"] != WORKER:
+            return None, "gather: unit %d is not a %s" % (
+                idx, "SCV" if RACE == "terran" else "Drone")
         if mi not in [m["index"] for m in minerals(st)]:
             return None, "gather: %d is not a visible mineral field" % mi
         return {"cmd": "gather", "unit": idx, "target": mi}, None
 
     if cmd == "return_cargo":
-        if u["type"] != DRONE:
-            return None, "return_cargo: unit %d is not a Drone" % idx
+        if u["type"] != WORKER:
+            return None, "return_cargo: unit %d is not a %s" % (
+                idx, "SCV" if RACE == "terran" else "Drone")
         return {"cmd": "return_cargo", "unit": idx}, None
 
     if cmd == "train":
@@ -342,13 +423,20 @@ def validate(raw, st):
             return None, "train needs a unit type id"
         if ut not in TRAINABLE:
             return None, "train: type %s not allowed" % ut
-        if u["type"] != LARVA and u["type"] not in HIVES:
-            return None, "train: unit %d is not a larva/hatchery" % idx
+        if RACE == "terran":
+            # Terran: train from Barracks/Factory building
+            train_bld = BARRACKS if ut != SIEGE_TANK_TANK else FACTORY
+            if u["type"] != train_bld:
+                return None, "train: unit %d is not a %s" % (
+                    idx, "Barracks" if ut != SIEGE_TANK_TANK else "Factory")
+        else:
+            if u["type"] != LARVA and u["type"] not in HIVES:
+                return None, "train: unit %d is not a larva/hatchery" % idx
         if p.get("minerals", 0) < TRAINABLE[ut][0]:
             return None, "train: not enough minerals for %s" % TYPE_NAMES.get(ut)
         if p.get("supplyUsed", 0) + TRAINABLE[ut][1] > p.get("supplyTotal", 0):
             return None, "train: supply is full"
-        if ut == ZERGLING and not [x for x in my_units(st) if x["type"] == SPAWNING_POOL]:
+        if RACE != "terran" and ut == ZERGLING and not [x for x in my_units(st) if x["type"] == SPAWNING_POOL]:
             return None, "train: Zergling needs a Spawning Pool"
         return {"cmd": "train", "unit": idx, "extra": ut}, None
 
@@ -359,8 +447,9 @@ def validate(raw, st):
             return None, "build needs type,x,y"
         if bt not in BUILDABLE:
             return None, "build: type %s not allowed" % bt
-        if u["type"] != DRONE:
-            return None, "build: unit %d is not a Drone" % idx
+        if u["type"] != WORKER:
+            return None, "build: unit %d is not a %s" % (
+                idx, "SCV" if RACE == "terran" else "Drone")
         tw, th = w // 32, h // 32
         if not (0 <= x < tw and 0 <= y < th):
             return None, "build tile (%d,%d) outside map" % (x, y)
@@ -417,6 +506,8 @@ class CombatTracker(object):
     # -- helpers ---------------------------------------------------------
     @staticmethod
     def _army_units(st):
+        if RACE == "terran":
+            return [u for u in my_units(st) if u["type"] not in NON_COMBAT]
         return [u for u in my_units(st)
                 if u["type"] not in (DRONE, OVERLORD, LARVA, EGG)
                 and u["type"] < 130]
@@ -660,19 +751,23 @@ def rules_commands(st, memory):
                 m = nearest_mineral(d, st)
                 if m:
                     cmds.append({"cmd": "gather", "unit": d["index"], "target": m["index"]})
-    ls = larvas(st)
-    supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
-    if ls:
-        pool = any(u["type"] == SPAWNING_POOL for u in my_units(st))
-        # 2026-12-06: never train drones while the build order is on a train
-        # step (4条狗/8条刺蛇/6条飞龙) — the larva must go to the army, not
-        # the economy (this was eating every larva, lings never hatched).
-        train_step = memory.get("next_step") in ("8条狗", "8条刺蛇", "6条飞龙")
-        if pool and supply_left <= 1 and p.get("minerals", 0) >= 100:
-            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
-        elif (pool and p.get("minerals", 0) >= 50 and supply_left > 1
-                and len(drones(st)) < 9 and not train_step):
-            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
+    if RACE == "terran":
+        cc = [u for u in my_units(st) if u["type"] == COMMAND_CENTER
+              and u.get("isCompleted", True)]
+        supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
+        if cc and supply_left >= 1 and p.get("minerals", 0) >= 50                 and len(drones(st)) < 16:
+            cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
+    else:
+        ls = larvas(st)
+        supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
+        if ls:
+            pool = any(u["type"] == SPAWNING_POOL for u in my_units(st))
+            train_step = memory.get("next_step") in ("8条狗", "8条刺蛇", "6条飞龙")
+            if pool and supply_left <= 1 and p.get("minerals", 0) >= 100:
+                cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
+            elif (pool and p.get("minerals", 0) >= 50 and supply_left > 1
+                    and len(drones(st)) < 9 and not train_step):
+                cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
     return cmds
 
 
@@ -707,8 +802,28 @@ def assist(st, cmds, want_mining=4, reserved=None, gas_ids=None):
 
 
 def assist_supply(st, cmds):
-    """Safety net: if supply is about to block every train, add an Overlord."""
+    """Safety net: if supply is about to block every train, add supply.
+    Zerg: train Overlord from larva.  Terran: build Supply Depot."""
     p = my_player(st)
+    if RACE == "terran":
+        if p.get("supplyTotal", 0) - p.get("supplyUsed", 0) > 1:
+            return []
+        if p.get("minerals", 0) < 150:
+            return []
+        if any(c["cmd"] == "build" and c.get("extra") == SUPPLY_DEPOT for c in cmds):
+            return []
+        bases = hives(st)
+        if not bases:
+            return []
+        # return a build command for Supply Depot near the base
+        anchor = (bases[0]["x"] // 32, bases[0]["y"] // 32)
+        dr = drones(st)
+        if not dr:
+            return []
+        d = min(dr, key=lambda u: dist2(u, {"x": anchor[0] * 32, "y": anchor[1] * 32}))
+        return [{"cmd": "build", "unit": d["index"], "x": anchor[0] + 2,
+                 "y": anchor[1], "extra": SUPPLY_DEPOT}]
+    # Zerg: train Overlord from larva
     if any(c["cmd"] == "train" and c.get("extra") == OVERLORD for c in cmds):
         return []
     if p.get("supplyTotal", 0) - p.get("supplyUsed", 0) > 1:
@@ -913,11 +1028,42 @@ BUILD_ORDERS = {
          "train": MUTALISK, "minerals": 100, "gas": 100, "count": 6,
          "need": ["spire"]},
     ],
+    # Terran 1v2: ground-only early (no air), expand aggressively at 200 min,
+    # spend resources as soon as available.  attack_min=25.
+    "terran_1v2": [
+        {"id": "supply_depot", "label": "补给站", "stage": "前期经济",
+         "build": SUPPLY_DEPOT, "minerals": 150, "need": []},
+        {"id": "barracks", "label": "兵营", "stage": "前期经济",
+         "build": BARRACKS, "minerals": 150, "need": ["supply_depot"]},
+        {"id": "marines", "label": "4枪兵", "stage": "兵力",
+         "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
+        {"id": "refinery", "label": "精炼厂", "stage": "前期经济",
+         "extractor": True, "minerals": 100, "need": ["barracks"]},
+        {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
+         "gas_drones": 4, "need": ["refinery"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 200, "need": ["barracks"]},
+        {"id": "expand2", "label": "开三矿", "stage": "扩张",
+         "expand": True, "minerals": 200, "need": ["expand"]},
+        {"id": "factory", "label": "工厂", "stage": "科技",
+         "build": FACTORY, "minerals": 150, "gas": 50, "need": ["expand"]},
+        {"id": "marines_firebats", "label": "持续出枪兵火兵", "stage": "兵力",
+         "train": MARINE, "minerals": 50, "count": 8, "need": ["factory"]},
+        {"id": "eng_bay", "label": "工程湾", "stage": "科技",
+         "build": ENGINEERING_BAY, "minerals": 75, "gas": 25, "need": ["factory"]},
+        {"id": "missile_turret", "label": "导弹塔", "stage": "防御",
+         "build": MISSILE_TURRET, "minerals": 125, "need": ["eng_bay"]},
+        {"id": "siege_tank", "label": "攻城坦克", "stage": "兵力",
+         "train": SIEGE_TANK_TANK, "minerals": 150, "gas": 100, "count": 2,
+         "need": ["missile_turret"]},
+    ],
 }
 
 
 def completed_extractors(st):
-    return [u for u in my_units(st) if u["type"] == EXTRACTOR
+    """Finished gas buildings: Extractor for Zerg, Refinery for Terran."""
+    gt = REFINERY if RACE == "terran" else EXTRACTOR
+    return [u for u in my_units(st) if u["type"] == gt
             and u.get("isCompleted", True)]
 
 
@@ -972,7 +1118,8 @@ def step_done(step, st, memory):
         ok = any(u["type"] == step["build"] for u in my) \
             or ("built_" + sid) in memory.get("built", ())
     elif step.get("extractor"):
-        ok = any(u["type"] == EXTRACTOR for u in my)
+        gt = REFINERY if RACE == "terran" else EXTRACTOR
+        ok = any(u["type"] == gt for u in my)
     elif step.get("morph"):
         ok = any(u["type"] in (LAIR, HIVE) for u in my)
     elif "gas_drones" in step:
@@ -1004,11 +1151,11 @@ def block_reason(step, st, p, ls, dr, need_building=None):
             u["type"] in GEYSER_TYPES for u in st.get("units", [])):
         return "看不到气矿"
     if "train" in step and not ls:
-        return "缺幼虫"
+        return "缺兵营" if RACE == "terran" else "缺幼虫"
     if step.get("build") and not dr:
         return "缺农民"
     if step.get("morph") and not hives(st):
-        return "没有基地可升级"
+        return "没有基地可升级" if RACE != "terran" else ""
     return ""
 
 
@@ -1241,50 +1388,58 @@ def macro_commands(st, memory):
     memory["next_step"] = step["label"] if step else "运营"
     memory["blocked"] = ""
 
-    # 0) supply first: an Overlord must not wait for anything else.
-    #    A 20 s lockout prevents the classic spam: supplyTotal only rises when
-    #    the Overlord finishes, so a naive tick kept buying one every larva.
+    # 0) supply first: Zerg trains Overlord from larva; Terran builds Supply Depot.
     pool = any(u["type"] == SPAWNING_POOL for u in my)
-    # 2026-12-06: train overlord earlier (supply_left<=3, mins>=50) and
-    # shorter lockout (15s) — 136s of supply-block is game-losing.
-    if (supply_left <= 3 and mins >= 50 and ls and not egg
-            and time.time() > memory.get("overlord_until", 0)
-            and supply_total < 200 and pool):
-        cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
-        memory["overlord_until"] = time.time() + 15
-        log("[macro] overlord -> supply %d/%d minerals=%d" % (
-            supply_used, supply_total, mins))
-        ls = []
-
-    # 1) economy: drones (more per base, plus the 3 on gas)
-    # 2026-12-04: 9+4 was too thin for a long game - the ladder needs ~1700
-    # minerals after the extractor (den 100, 6 hydras 450, lair 150, spire 200,
-    # 6 mutas 600) and the larva/drone budget has to cover 3 gas miners too.
-    # 1v2: economy-first, more drones per base
-    if memory.get("build_order") == "1v2":
-        drone_cap = 16 + (2 if pool else 0) + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
+    if RACE == "terran":
+        # Terran: build Supply Depot when supply is tight
+        if (supply_left <= 5 and mins >= 150 and bases
+                and time.time() > memory.get("supply_depot_until", 0)
+                and supply_total < 200):
+            anchor = (bases[0]["x"] // 32, bases[0]["y"] // 32)
+            cmds.extend(try_build_step(memory, "supply_depot_auto", "补给站",
+                                       SUPPLY_DEPOT, st, dr, anchor=anchor))
+            memory["supply_depot_until"] = time.time() + 15
+            log("[macro] supply depot -> supply %d/%d minerals=%d" % (
+                supply_used, supply_total, mins))
     else:
-        drone_cap = 14 + (2 if pool else 0) + (2 if len(bases) >= 2 else 0)
-    # 2026-12-06: when the current step is a train step (4条狗/6条刺蛇/6条飞龙),
-    # do NOT train drones — the larva must go to the step, not the economy.
-    # drone_cap=16+4=20 was eating every larva, so the step stayed blocked
-    # with "缺幼虫" forever (measured in logs/i1/agent_run_20261206-001823.log).
-    # 2026-12-06: when the army is tiny (<10), larvae go to lings, not
-    # drones — an undefended base dies to the first scout pack.
-    army_cnt = len([u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
-    if (len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1 \
-            and not (step is not None and "train" in step) and pool
-            and (army_cnt >= 10 or len(dr) < 4 or len(dr) >= drone_cap - 4)):
+        # 2026-12-06: train overlord earlier (supply_left<=3, mins>=50) and
+        # shorter lockout (15s) — 136s of supply-block is game-losing.
+        if (supply_left <= 3 and mins >= 50 and ls and not egg
+                and time.time() > memory.get("overlord_until", 0)
+                and supply_total < 200 and pool):
+            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
+            memory["overlord_until"] = time.time() + 15
+            log("[macro] overlord -> supply %d/%d minerals=%d" % (
+                supply_used, supply_total, mins))
+            ls = []
 
-        cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
-        ls = ls[1:]
+    # 1) economy: workers (Zerg drones from larva; Terran SCV from Command Center)
+    if memory.get("build_order") == "1v2":
+        worker_cap = 16 + (2 if pool else 0) + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
+    else:
+        worker_cap = 14 + (2 if pool else 0) + (2 if len(bases) >= 2 else 0)
+    if RACE == "terran":
+        # Terran: train SCV from Command Center
+        cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
+        army_cnt = len([u for u in my if u["type"] in ARMY_TYPES])
+        if (cc and len(dr) < worker_cap and mins >= 50 and supply_left >= 1
+                and not (step is not None and "train" in step)
+                and (army_cnt >= 10 or len(dr) < 4 or len(dr) >= worker_cap - 4)):
+            cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
+    else:
+        # 2026-12-06: when the current step is a train step (4条狗/6条刺蛇/6条飞龙),
+        # do NOT train drones — the larva must go to the step, not the economy.
+        army_cnt = len([u for u in my if u["type"] in ARMY_TYPES])
+        if (len(dr) < worker_cap and ls and mins >= 50 and supply_left >= 1 \
+                and not (step is not None and "train" in step) and pool
+                and (army_cnt >= 10 or len(dr) < 4 or len(dr) >= worker_cap - 4)):
+            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
+            ls = ls[1:]
 
-    # 2) gas: keep 3 drones on the finished Extractor for the whole game.
-    #    UC_GATHER + targetIndex is what actually works (measured: gas 0 -> 8
-    #    in 4.3 s); right-clicking the Extractor was never issued because the
-    #    old detector already "saw" 3 miners, and it is the slower path anyway.
+    # 2) gas: keep workers on the finished gas building (Extractor/Refinery).
     extractor = completed_extractors(st)
-    building_ext = [u for u in my if u["type"] == EXTRACTOR
+    gas_type = REFINERY if RACE == "terran" else EXTRACTOR
+    building_ext = [u for u in my if u["type"] == gas_type
                     and not u.get("isCompleted", True)]
     gas_ids = set()
     if building_ext and not extractor:
@@ -1385,7 +1540,8 @@ def macro_commands(st, memory):
                         # around the anchor — raw build with a specific tile
                         # fails on maps where that tile is water/cliff.
                         cmds.append({"cmd": "build_near", "unit": d["index"],
-                                     "x": tx, "y": ty, "extra": HATCHERY,
+                                     "x": tx, "y": ty,
+                                     "extra": COMMAND_CENTER if RACE == "terran" else HATCHERY,
                                      "skip": memory.get("expand_try", 0)})
                         memory["pending_build"] = {"step": sid, "t": time.time(),
                                                    "drone": d["index"]}
@@ -1399,34 +1555,84 @@ def macro_commands(st, memory):
                     else:
                         memory["blocked"] = "没有空地开矿"
         elif "train" in step:
-            if ls and supply_left >= 1:
-                cmds.append({"cmd": "train", "unit": ls[0]["index"],
-                             "extra": step["train"]})
-                ls = ls[1:]
-            elif supply_left < 1:
-                memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
+            if RACE == "terran":
+                # Terran: train from Barracks (or Factory for tanks)
+                train_bld = BARRACKS if step["train"] != SIEGE_TANK_TANK else FACTORY
+                bld = [u for u in my if u["type"] == train_bld
+                       and u.get("isCompleted", True)]
+                if bld and supply_left >= 1:
+                    cmds.append({"cmd": "train", "unit": bld[0]["index"],
+                                 "extra": step["train"]})
+                elif supply_left < 1:
+                    memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
+            else:
+                if ls and supply_left >= 1:
+                    cmds.append({"cmd": "train", "unit": ls[0]["index"],
+                                 "extra": step["train"]})
+                    ls = ls[1:]
+                elif supply_left < 1:
+                    memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
 
 
-    # 4) spend surplus larva on army: 4 lings push the step forward, then any
-    #    extra money goes into a defensive pack so nothing sits idle.
-    #    2026-12-06: once the Hydralisk Den is up, spare larva goes to
-    #    hydralisks (75/25) not zerglings (50/0) — zerglings lose to hydras.
-    ling = [u for u in my if u["type"] == ZERGLING]
-    army_now = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
-    den = any(u["type"] == HYDRALISK_DEN for u in my)
-    if den and ls and mins >= 75 and gas >= 25 and supply_left >= 1:
-        cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": HYDRALISK})
-        ls = ls[1:]
-    elif (not den and ls and mins >= 50 and supply_left >= 1
-            and len(ling) < 20
-            and step is not None and "train" not in step
-            and any(u["type"] == SPAWNING_POOL for u in my)):
-        cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
-        ls = ls[1:]
-    elif (not den and ls and mins >= 150 and supply_left >= 1 and not egg
-          and any(u["type"] == SPAWNING_POOL for u in my)
-          and len(army_now) < 14):
-        cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
+    # 3b) TERRAN continuous expansion: no cap on base count.  As long as we
+    #     have 200+ minerals and 4+ army units, keep expanding.  The build
+    #     order's expand/expand2 steps are just the first two; after those
+    #     are done we keep going.
+    if RACE == "terran" and step is None and mins >= 200 and len(army) >= 4 \
+            and time.time() - memory.get("last_expand", 0) > 15 and dr:
+        if not build_gate(memory, "expand_more", st, 40.0):
+            memory["blocked"] = "等扩张建造中"
+        else:
+            nat = natural_target(st)
+            if nat:
+                cluster, base0 = nat
+                tiles = expansion_tiles(cluster, base0, st)
+            else:
+                tiles = macro_hatch_tiles(st)
+            if tiles:
+                tx, ty = tiles[memory.get("expand_try", 0) % len(tiles)]
+                d = pick_builder(dr, (tx, ty), memory)
+                cmds.append({"cmd": "build_near", "unit": d["index"],
+                             "x": tx, "y": ty, "extra": COMMAND_CENTER,
+                             "skip": memory.get("expand_try", 0)})
+                memory["pending_build"] = {"step": "expand_more", "t": time.time(),
+                                           "drone": d["index"]}
+                memory["expand_try"] = memory.get("expand_try", 0) + 1
+                memory["last_expand"] = time.time()
+                memory["camera_unit"] = d["index"]
+                memory["camera_until"] = time.time() + 12
+                log("[macro] continuous expand -> (%d,%d) minerals=%d bases=%d" % (
+                    tx, ty, mins, len(bases)))
+
+    # 4) spend surplus on army: Zerg uses spare larva; Terran trains from
+    #    Barracks/Factory when the build order step is not a train step.
+    if RACE == "terran":
+        # Terran: keep training marines/firebats from Barracks when not on a train step
+        army_now = [u for u in my if u["type"] in ARMY_TYPES]
+        if (step is not None and "train" not in step and mins >= 50
+                and supply_left >= 1):
+            rax = [u for u in my if u["type"] == BARRACKS
+                   and u.get("isCompleted", True)]
+            if rax and len(army_now) < 20:
+                cmds.append({"cmd": "train", "unit": rax[0]["index"],
+                             "extra": MARINE})
+    else:
+        ling = [u for u in my if u["type"] == ZERGLING]
+        army_now = [u for u in my if u["type"] in ARMY_TYPES]
+        den = any(u["type"] == HYDRALISK_DEN for u in my)
+        if den and ls and mins >= 75 and gas >= 25 and supply_left >= 1:
+            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": HYDRALISK})
+            ls = ls[1:]
+        elif (not den and ls and mins >= 50 and supply_left >= 1
+                and len(ling) < 20
+                and step is not None and "train" not in step
+                and any(u["type"] == SPAWNING_POOL for u in my)):
+            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
+            ls = ls[1:]
+        elif (not den and ls and mins >= 150 and supply_left >= 1 and not egg
+              and any(u["type"] == SPAWNING_POOL for u in my)
+              and len(army_now) < 14):
+            cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": ZERGLING})
 
     # 4b) reactive defence: if enemy units are visible near our base, pull
     #     drones back and emergency-train defenders.  Without this the AI keeps
@@ -1444,25 +1650,34 @@ def macro_commands(st, memory):
             # and mining drones mid-attack (measured: pool delayed to 122s,
             # drones all dead by 150s).  Economy IS the defense; sunken
             # colonies + lings hold the line instead.
-            # emergency train: hydralisk if den exists, else zergling
-            # train MULTIPLE per trigger if multiple larvae available
-            den = any(u["type"] == HYDRALISK_DEN for u in my)
-            while ls and supply_left >= 1:
-                if den and mins >= 75 and gas >= 25:
-                    cmds.append({"cmd": "train", "unit": ls[0]["index"],
-                                 "extra": HYDRALISK})
-                    ls = ls[1:]
-                elif mins >= 50 and any(u["type"] == SPAWNING_POOL for u in my):
-                    cmds.append({"cmd": "train", "unit": ls[0]["index"],
-                                 "extra": ZERGLING})
-                    ls = ls[1:]
-                else:
-                    break
+            # emergency train: race-specific
+            if RACE == "terran":
+                # Terran: train marines from Barracks
+                rax = [u for u in my if u["type"] == BARRACKS
+                       and u.get("isCompleted", True)]
+                if rax:
+                    while supply_left >= 1 and mins >= 50:
+                        cmds.append({"cmd": "train", "unit": rax[0]["index"],
+                                     "extra": MARINE})
+                        supply_left -= 1
+                        mins -= 50
+            else:
+                # Zerg: hydralisk if den exists, else zergling
+                den = any(u["type"] == HYDRALISK_DEN for u in my)
+                while ls and supply_left >= 1:
+                    if den and mins >= 75 and gas >= 25:
+                        cmds.append({"cmd": "train", "unit": ls[0]["index"],
+                                     "extra": HYDRALISK})
+                        ls = ls[1:]
+                    elif mins >= 50 and any(u["type"] == SPAWNING_POOL for u in my):
+                        cmds.append({"cmd": "train", "unit": ls[0]["index"],
+                                     "extra": ZERGLING})
+                        ls = ls[1:]
+                    else:
+                        break
             # send existing army to intercept — but keep ALL home if the
-            # threat is AT the base (sunken colonies + hydralisks hold the
-            # line behind the buildings — the army must not walk away and
-            # die in the open, per user: "以守代攻").
-            army_def = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
+            # threat is AT the base
+            army_def = [u for u in my if u["type"] in ARMY_TYPES]
             if army_def and threat:
                 tx = sum(t["x"] for t in threat) // len(threat)
                 ty = sum(t["y"] for t in threat) // len(threat)
@@ -1516,10 +1731,95 @@ def macro_commands(st, memory):
                         memory["last_sunken_build"] = time.time()
                         log("[defense] build creep colony near base drone=%d" % d["index"])
 
+        # 4d) TERRAN DEFENSE: Bunker + Supply Depot wall + Missile Turret + Siege Tank
+        if RACE == "terran" and home_base:
+            bunkers = [u for u in my if u["type"] == BUNKER]
+            turrets = [u for u in my if u["type"] == MISSILE_TURRET]
+            # a) build Bunker when threatened (max 4)
+            if (threat and len(bunkers) < 4 and mins >= 100
+                    and time.time() - memory.get("last_bunker_build", 0) > 10):
+                bx, by = home_base["x"] // 32, home_base["y"] // 32
+                d = pick_builder(dr, (bx + 3, by), memory)
+                if d:
+                    cmds.append({"cmd": "build_near", "unit": d["index"],
+                                 "x": bx + 3, "y": by, "extra": BUNKER,
+                                 "skip": memory.get("bunker_try", 0)})
+                    memory["bunker_try"] = memory.get("bunker_try", 0) + 1
+                    memory["last_bunker_build"] = time.time()
+                    log("[defense] build bunker near base drone=%d" % d["index"])
+            # b) Supply Depot wall in front of Bunker
+            if (bunkers and mins >= 150 and supply_left <= 8
+                    and time.time() - memory.get("last_sd_wall", 0) > 15):
+                b0 = bunkers[0]
+                d = pick_builder(dr, (b0["x"] // 32, b0["y"] // 32 - 2), memory)
+                if d:
+                    cmds.append({"cmd": "build_near", "unit": d["index"],
+                                 "x": b0["x"] // 32, "y": b0["y"] // 32 - 2,
+                                 "extra": SUPPLY_DEPOT,
+                                 "skip": memory.get("sd_wall_try", 0)})
+                    memory["sd_wall_try"] = memory.get("sd_wall_try", 0) + 1
+                    memory["last_sd_wall"] = time.time()
+                    log("[defense] supply depot wall in front of bunker")
+            # c) garrison: 3 Marines + 1 Firebat per Bunker
+            for b in bunkers:
+                garrison = [u for u in my if u["type"] in (MARINE, FIREBAT)
+                            and u["index"] not in
+                            {g["index"] for g in
+                             [x for bb in bunkers for x in
+                              [u for u in my if u["type"] in (MARINE, FIREBAT)
+                               and (u["x"] - bb["x"]) ** 2 + (u["y"] - bb["y"]) ** 2 < 200 * 200]]}]
+                need = 4 - len(garrison)
+                if need > 0:
+                    for u in [u for u in my if u["type"] in (MARINE, FIREBAT)
+                              and u not in garrison][:need]:
+                        cmds.append({"cmd": "move", "unit": u["index"],
+                                     "x": b["x"], "y": b["y"]})
+            # d) SCV repair: send SCV to damaged Bunker
+            for b in bunkers:
+                if b["hp"] < 400:
+                    near_scvs = [u for u in dr
+                                 if (u["x"] - b["x"]) ** 2 + (u["y"] - b["y"]) ** 2 < 300 * 300]
+                    if near_scvs:
+                        cmds.append({"cmd": "move", "unit": near_scvs[0]["index"],
+                                     "x": b["x"], "y": b["y"]})
+                        log("[defense] scv repairing bunker %d hp=%d" % (
+                            b["index"], b["hp"]))
+            # e) Missile Turret (max 4) for air defense
+            if (threat and len(turrets) < 4 and mins >= 125
+                    and time.time() - memory.get("last_turret_build", 0) > 10):
+                bx, by = home_base["x"] // 32, home_base["y"] // 32
+                d = pick_builder(dr, (bx - 3, by), memory)
+                if d:
+                    cmds.append({"cmd": "build_near", "unit": d["index"],
+                                 "x": bx - 3, "y": by, "extra": MISSILE_TURRET,
+                                 "skip": memory.get("turret_try", 0)})
+                    memory["turret_try"] = memory.get("turret_try", 0) + 1
+                    memory["last_turret_build"] = time.time()
+                    log("[defense] build missile turret near base drone=%d" % d["index"])
+            # f) Siege Tank: train from Factory, siege mode when near Bunker
+            fac = [u for u in my if u["type"] == FACTORY and u.get("isCompleted", True)]
+            tanks = [u for u in my if u["type"] in (SIEGE_TANK_TANK, SIEGE_TANK_SIEGE)]
+            if fac and mins >= 150 and gas >= 100 and supply_left >= 2:
+                cmds.append({"cmd": "train", "unit": fac[0]["index"],
+                             "extra": SIEGE_TANK_TANK})
+            # siege mode: tanks near bunkers switch to siege
+            for t in tanks:
+                if t["type"] == SIEGE_TANK_TANK and bunkers:
+                    near_b = any((t["x"] - b["x"]) ** 2 + (t["y"] - b["y"]) ** 2 < 400 * 400
+                                 for b in bunkers)
+                    if near_b:
+                        cmds.append({"cmd": "morph", "unit": t["index"],
+                                     "extra": SIEGE_TANK_SIEGE})
+                        log("[defense] tank %d -> siege mode near bunker" % t["index"])
+
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
-    army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
-    hydras = [u for u in my if u["type"] == HYDRALISK]
-    lings = [u for u in my if u["type"] == ZERGLING]
+    army = [u for u in my if u["type"] in ARMY_TYPES]
+    if RACE == "terran":
+        marines = [u for u in my if u["type"] == MARINE]
+        firebats = [u for u in my if u["type"] == FIREBAT]
+    else:
+        hydras = [u for u in my if u["type"] == HYDRALISK]
+        lings = [u for u in my if u["type"] == ZERGLING]
     # visible enemy units (fog of war hides most, but what we see is actionable)
     foes = [u for u in st.get("units", [])
             if u["player"] != st["self"]
@@ -1540,11 +1840,15 @@ def macro_commands(st, memory):
                 cmds.append({"cmd": "move", "unit": u["index"],
                              "x": tgt_foe["x"], "y": tgt_foe["y"]})
         # kite: low-HP units retreat toward home base
-        # zergling=35hp hydralisk=80hp mutalisk=80hp; 30% = ~10/24/24
         home = bases[0] if bases else (my_units(st) or [None])[0]
         if home:
             for u in army:
-                hp_low = (u["type"] == ZERGLING and u["hp"] < 12) or                          (u["type"] in (HYDRALISK, MUTALISK) and u["hp"] < 25)
+                if RACE == "terran":
+                    hp_low = (u["type"] in (MARINE, FIREBAT) and u["hp"] < 15) or \
+                             (u["type"] == VULTURE and u["hp"] < 18)
+                else:
+                    hp_low = (u["type"] == ZERGLING and u["hp"] < 12) or \
+                             (u["type"] in (HYDRALISK, MUTALISK) and u["hp"] < 25)
                 if hp_low:
                     cmds.append({"cmd": "move", "unit": u["index"],
                                  "x": home["x"], "y": home["y"]})
@@ -1628,7 +1932,10 @@ def filter_attack_targets(proposed, st, rejected):
 
 
 def combat_units(st):
-    """Units that can fight (no drones/overlords/larva/eggs)."""
+    """Units that can fight (no workers/larva/eggs)."""
+    if RACE == "terran":
+        return [u for u in my_units(st)
+                if u["type"] not in NON_COMBAT]
     return [u for u in my_units(st)
             if u["type"] not in (DRONE, OVERLORD, LARVA, EGG) and u["type"] < 130]
 
@@ -2577,14 +2884,17 @@ def main():
                     help="which build order the macro layer walks")
     ap.add_argument("--attack-min", type=int, default=10,
                     help="wait for this many army units before pushing out")
+    ap.add_argument("--race", default="zerg", choices=["zerg", "terran"],
+                    help="which race to play (zerg or terran)")
     ap.add_argument("--macro-interval", type=float, default=2.0,
                     help="seconds between build-order ticks")
     ap.add_argument("--click", default="196,262", help="tips dialog button, '' skips")
     ap.add_argument("--log-dir", default=LOG_DIR)
     args = ap.parse_args()
 
-    global INSTANCE
+    global INSTANCE, RACE
     INSTANCE = args.instance
+    RACE = args.race
     if args.port is None:
         args.port = 2018 + args.instance
     if args.log_dir == LOG_DIR:
@@ -2749,7 +3059,7 @@ def main():
         # growth, enemy contact or a stage change does.
         p_now = my_player(st)
         army_now = len([u for u in my_units(st)
-                        if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+                        if u["type"] in ARMY_TYPES])
         foes_now = len([u for u in st.get("units", [])
                         if u["player"] != st["self"]
                         and u["type"] not in MINERAL_TYPES and u["type"] != 188])
@@ -2827,7 +3137,7 @@ def main():
         # game lost: no drones and no army for 30s means we cannot recover
         dr_now = len(drones(st))
         army_now = len([u for u in my_units(st)
-                        if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+                        if u["type"] in ARMY_TYPES])
         if dr_now == 0 and army_now == 0:
             memory["_dead_since"] = memory.get("_dead_since", 0) or t_round
             if t_round - memory["_dead_since"] > 30:
@@ -2951,7 +3261,7 @@ def main():
             # lings/hydras at two computer bases is suicide and leaves home
             # undefended.  Only the macro push (army >= attack_min) may attack.
             army_now = len([u for u in my_units(st)
-                            if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+                            if u["type"] in ARMY_TYPES])
             amin = memory.get("attack_min", 10)
             if 0 < army_now < amin:
                 kept = []
@@ -3040,7 +3350,7 @@ def main():
         }
         # combat telemetry: both sides play Zerg, so any non-resource unit
         # that is not mine is an enemy unit currently visible on screen
-        army = [u for u in my_units(st) if u["type"] == ZERGLING]
+        army = [u for u in my_units(st) if u["type"] in ARMY_TYPES]
         foes = [u for u in st.get("units", []) if u["player"] != st["self"]
                 and u["type"] not in MINERAL_TYPES and u["type"] != 188]
         combat = "army=%d/%dhp foes=%d/%dhp" % (
