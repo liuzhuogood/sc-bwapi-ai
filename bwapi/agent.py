@@ -2847,6 +2847,16 @@ def main():
         if llm is None or fallback or (llm_err is not None and not proposed):
             source = "rules"
             proposed = rules_commands(st, memory)
+        else:
+            # Always run macro layer (defense, mining assist) alongside LLM —
+            # defense must trigger even while the LLM is thinking.
+            macro_cmds = rules_commands(st, memory)
+            existing = {(c["cmd"], c.get("unit")) for c in proposed}
+            for c in macro_cmds:
+                key = (c["cmd"], c.get("unit"))
+                if key not in existing:
+                    proposed.append(c)
+                    existing.add(key)
         proposed = dedupe(proposed)
         reserved = reserved_units(memory)
         if reserved:
