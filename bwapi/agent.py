@@ -1454,16 +1454,18 @@ def macro_commands(st, memory):
                     ls = ls[1:]
                 else:
                     break
-            # send existing army to intercept
+            # send existing army to intercept — but keep 10 as home guard
             army_def = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
             if army_def and threat:
+                guard = 10 if memory.get("build_order") == "1v2" else 0
+                push_def = army_def[guard:] if guard < len(army_def) else []
                 tx = sum(t["x"] for t in threat) // len(threat)
                 ty = sum(t["y"] for t in threat) // len(threat)
-                for u in army_def:
+                for u in push_def:
                     cmds.append({"cmd": "attack_move", "unit": u["index"],
                                  "x": tx, "y": ty})
-                log("[defense] threat=%d army=%d -> intercept (%d,%d)" % (
-                    len(threat), len(army_def), tx, ty))
+                log("[defense] threat=%d army=%d guard=%d -> intercept (%d,%d)" % (
+                    len(threat), len(army_def), guard, tx, ty))
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
