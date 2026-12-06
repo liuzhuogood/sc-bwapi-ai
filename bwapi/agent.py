@@ -1228,10 +1228,22 @@ def reserved_units(memory):
     cancelled the build: the Spawning Pool was "placed" three times and the
     Extractor never finished construction.
     """
+    reserved = set()
     b = memory.get("builder")
     if b is not None and time.time() < memory.get("builder_until", 0):
-        return {b}
-    return set()
+        reserved.add(b)
+    # Also check build_try (set by try_build_step) — this is the actual
+    # current builder, while memory["builder"] may be overwritten when
+    # try_build_step rotates to a new tile/builder.
+    bt = memory.get("build_try")
+    if bt and bt.get("drone") is not None:
+        reserved.add(bt["drone"])
+    # Keep the previous builder reserved too — when try_build_step rotates
+    # to a new tile, the old builder is still walking to the old tile and
+    # must not be re-tasked to mining.
+    if bt and bt.get("prev_drone") is not None:
+        reserved.add(bt["prev_drone"])
+    return reserved
 
 
 def build_gate(memory, sid, st, ttl=45.0):
@@ -1301,7 +1313,9 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
                 and memory.get("pending_btype") == btype):
             memory["blocked"] = "等%s建造中" % label
             return []
-        a = {"sid": sid, "n": 0, "tile": None, "t0": 0.0, "drone": None}
+        # Save the previous builder so it stays reserved while walking
+        a = {"sid": sid, "n": 0, "tile": None, "t0": 0.0, "drone": None,
+             "prev_drone": prev.get("drone") if prev.get("sid") == sid else None}
         memory["build_try"] = a
 
     # use the tile the bridge ACTUALLY placed (lastBuild), not the anchor
@@ -1354,6 +1368,10 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     if not dr:
         memory["blocked"] = "缺农民"
         return []
+    # Save the old builder before picking a new one — it is still walking
+    # to the old tile and must stay reserved so nothing re-tasks it.
+    if a.get("drone") is not None:
+        a["prev_drone"] = a["drone"]
     if tiles is not None:
         if a["n"] >= len(tiles):
             memory["blocked"] = "没有可用建造点"
