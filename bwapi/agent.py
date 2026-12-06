@@ -1881,17 +1881,33 @@ def macro_commands(st, memory):
             turrets = [u for u in my if u["type"] == MISSILE_TURRET]
             # a) build Bunker when threatened (max 4) — keep 2 SCVs mining
             if (threat and len(bunkers) < 4 and mins >= 100
-                    and len(dr) >= 4
+                    and len(dr) >= 2
                     and time.time() - memory.get("last_bunker_build", 0) > 10):
                 bx, by = home_base["x"] // 32, home_base["y"] // 32
                 d = pick_builder(dr, (bx + 5, by), memory)
                 if d:
-                    cmds.append({"cmd": "build_near", "unit": d["index"],
-                                 "x": bx + 5, "y": by, "extra": BUNKER,
-                                 "skip": memory.get("bunker_try", 0)})
+                    # move first, build on next tick (same as try_build_step)
+                    cmds.append({"cmd": "move", "unit": d["index"],
+                                "x": (bx + 5) * 32, "y": by * 32})
+                    memory["_bunker_pending"] = {"drone": d["index"],
+                        "tile": (bx + 5, by), "t0": time.time()}
                     memory["bunker_try"] = memory.get("bunker_try", 0) + 1
                     memory["last_bunker_build"] = time.time()
-                    log("[defense] build bunker near base drone=%d" % d["index"])
+                    log("[defense] bunker move -> drone=%d" % d["index"])
+            # send build_near next tick if SCV is close
+            bp = memory.get("_bunker_pending")
+            if bp and time.time() - bp.get("t0", 0) < 15:
+                d = [u for u in my if u["index"] == bp.get("drone")]
+                if d:
+                    dx = (d[0]["x"] - bp["tile"][0] * 32) ** 2
+                    dy = (d[0]["y"] - bp["tile"][1] * 32) ** 2
+                    dist = (dx + dy) ** 0.5
+                    if dist < 60:
+                        cmds.append({"cmd": "build_near", "unit": d[0]["index"],
+                                     "x": bp["tile"][0], "y": bp["tile"][1],
+                                     "extra": BUNKER, "skip": memory.get("bunker_try", 0)})
+                        memory.pop("_bunker_pending", None)
+                        log("[defense] bunker build_now dist=%.0f" % dist)
             # b) Supply Depot wall in front of Bunker — keep 2 SCVs mining
             if (bunkers and mins >= 150 and supply_left <= 8
                     and len(dr) >= 4
