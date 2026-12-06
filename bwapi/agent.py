@@ -1399,7 +1399,7 @@ def macro_commands(st, memory):
             # often has 0 legal tiles at map edge)
             anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
             cmds.extend(try_build_step(memory, "supply_depot_auto", "补给站",
-                                       SUPPLY_DEPOT, st, dr, anchor=anchor))
+                                       SUPPLY_DEPOT, st, dr, anchor=anchor, ttl=15.0))
             memory["supply_depot_until"] = time.time() + 15
             log("[macro] supply depot -> supply %d/%d minerals=%d" % (
                 supply_used, supply_total, mins))
@@ -1509,7 +1509,8 @@ def macro_commands(st, memory):
                 anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
                 cmds.extend(try_build_step(memory, sid, step["label"],
                                           step["build"], st, dr,
-                                          anchor=anchor))
+                                          anchor=anchor,
+                                          ttl=15.0 if RACE == "terran" else 8.0))
             else:
                 memory["blocked"] = "缺农民" if bases else "没有基地"
         elif step.get("morph"):
