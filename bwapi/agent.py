@@ -407,6 +407,10 @@ def validate(raw, st):
         if u["type"] != WORKER:
             return None, "gather: unit %d is not a %s" % (
                 idx, "SCV" if RACE == "terran" else "Drone")
+        # reject gather for workers currently building (order 0=idle, 3=gather)
+        if u.get("order", 0) not in (0, 3):
+            return None, "gather: %d is busy (order %d), not mining" % (
+                idx, u.get("order", 0))
         if mi not in [m["index"] for m in minerals(st)]:
             return None, "gather: %d is not a visible mineral field" % mi
         return {"cmd": "gather", "unit": idx, "target": mi}, None
