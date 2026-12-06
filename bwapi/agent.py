@@ -781,9 +781,14 @@ def rules_commands(st, memory):
     p = my_player(st)
     cmds = []
     ms = minerals(st)
+    # SCVs that are currently building (pending_build) must not get gather
+    building_scvs = set()
+    pb = memory.get("pending_build")
+    if pb and pb.get("step"):
+        building_scvs.add(pb.get("drone"))
     if ms:
         for d in drones(st):
-            if d["order"] in IDLE_ORDERS:
+            if d["order"] in IDLE_ORDERS and d["index"] not in building_scvs:
                 m = nearest_mineral(d, st)
                 if m:
                     cmds.append({"cmd": "gather", "unit": d["index"], "target": m["index"]})
@@ -1488,7 +1493,7 @@ def macro_commands(st, memory):
         # Terran: train SCV from Command Center
         cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
         # Terran worker cap: 8 for 1 base, +4 per extra base
-        terran_cap = 8 + (4 if len(bases) >= 2 else 0) + (4 if len(bases) >= 3 else 0)
+        terran_cap = 6 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
         if (cc and len(dr) < terran_cap and mins >= 50 and supply_left >= 1
                 and not (step is not None and "train" in step)):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
