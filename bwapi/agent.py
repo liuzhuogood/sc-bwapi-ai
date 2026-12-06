@@ -1073,16 +1073,16 @@ BUILD_ORDERS = {
          "build": BARRACKS, "minerals": 150, "need": ["supply_depot"]},
         {"id": "marines", "label": "4枪兵", "stage": "兵力",
          "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 100, "need": ["barracks"]},
+        {"id": "expand2", "label": "开三矿", "stage": "扩张",
+         "expand": True, "minerals": 100, "need": ["expand"]},
         {"id": "refinery", "label": "精炼厂", "stage": "前期经济",
-         "extractor": True, "minerals": 100, "need": ["barracks"]},
+         "extractor": True, "minerals": 100, "need": ["expand"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
          "gas_drones": 4, "need": ["refinery"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 200, "need": ["barracks"]},
-        {"id": "expand2", "label": "开三矿", "stage": "扩张",
-         "expand": True, "minerals": 200, "need": ["expand"]},
         {"id": "factory", "label": "工厂", "stage": "科技",
-         "build": FACTORY, "minerals": 150, "gas": 50, "need": ["expand"]},
+         "build": FACTORY, "minerals": 150, "gas": 50, "need": ["refinery"]},
         {"id": "marines_firebats", "label": "持续出枪兵火兵", "stage": "兵力",
          "train": MARINE, "minerals": 50, "count": 8, "need": ["factory"]},
         {"id": "eng_bay", "label": "工程湾", "stage": "科技",
@@ -1492,8 +1492,7 @@ def macro_commands(st, memory):
         cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
         army_cnt = len([u for u in my if u["type"] in ARMY_TYPES])
         if (cc and len(dr) < worker_cap and mins >= 50 and supply_left >= 1
-                and not (step is not None and "train" in step)
-                and (army_cnt >= 10 or len(dr) < 4 or len(dr) >= worker_cap - 4)):
+                and not (step is not None and "train" in step)):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
         # 2026-12-06: when the current step is a train step (4条狗/6条刺蛇/6条飞龙),
