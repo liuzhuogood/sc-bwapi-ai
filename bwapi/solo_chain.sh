@@ -35,7 +35,7 @@ if [ "$MODE" = "agent" ]; then
   # 1v2 needs a defensive build order (pool -> lings first) and a higher
   # attack threshold: 6 lings cannot take on two computer bases.
   if [ "$INI_MODE" = "1v2" ]; then
-    HOSTCMD+=(--build-order 1v2 --attack-min 15)
+    HOSTCMD+=(--build-order 1v2 --attack-min 25)
   fi
 else
   log="logs/i$INST/gas_run_$ts.log"

@@ -845,17 +845,23 @@ BUILD_ORDERS = {
     # 1v2: two computers rush early zerglings; get pool + 4 lings out FIRST
     # for defense, THEN expand EARLY (before gas) so a second base is ready
     # before the computers mass-attack.  attack_min=15.
+    # 1v2: economy-first, 3 bases, defense over offense.
+    # Get pool + 4 lings for defense, then expand to 2nd AND 3rd base
+    # BEFORE gas/den — more mineral patches = more resources to win.
+    # attack_min=25: basically never push, only defend.
     "1v2": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
          "build": SPAWNING_POOL, "minerals": 100, "need": []},
         {"id": "lings", "label": "4条狗", "stage": "兵力",
          "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["pool"]},
+        {"id": "expand2", "label": "开三矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["expand"]},
         {"id": "extractor", "label": "气矿", "stage": "前期经济",
          "extractor": True, "minerals": 50, "need": ["pool"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
          "gas_drones": 4, "need": ["extractor"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["extractor"]},
         {"id": "den", "label": "刺蛇塔", "stage": "科技",
          "build": HYDRALISK_DEN, "minerals": 100, "gas": 100,
          "need": ["extractor"]},
@@ -1228,7 +1234,11 @@ def macro_commands(st, memory):
     # 2026-12-04: 9+4 was too thin for a long game - the ladder needs ~1700
     # minerals after the extractor (den 100, 6 hydras 450, lair 150, spire 200,
     # 6 mutas 600) and the larva/drone budget has to cover 3 gas miners too.
-    drone_cap = 14 + (2 if pool else 0) + (2 if len(bases) >= 2 else 0)
+    # 1v2: economy-first, more drones per base
+    if memory.get("build_order") == "1v2":
+        drone_cap = 16 + (2 if pool else 0) + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
+    else:
+        drone_cap = 14 + (2 if pool else 0) + (2 if len(bases) >= 2 else 0)
     # 2026-12-06: when the current step is a train step (4条狗/6条刺蛇/6条飞龙),
     # do NOT train drones — the larva must go to the step, not the economy.
     # drone_cap=16+4=20 was eating every larva, so the step stayed blocked
