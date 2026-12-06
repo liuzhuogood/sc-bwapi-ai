@@ -1914,10 +1914,11 @@ def macro_commands(st, memory):
                     dx = (d[0]["x"] - bp["tile"][0] * 32) ** 2
                     dy = (d[0]["y"] - bp["tile"][1] * 32) ** 2
                     dist = (dx + dy) ** 0.5
-                    if dist < 60:
+                    if dist < 150 and not bp.get("build_sent"):
                         cmds.append({"cmd": "build_near", "unit": d[0]["index"],
                                      "x": bp["tile"][0], "y": bp["tile"][1],
                                      "extra": BUNKER, "skip": memory.get("bunker_try", 0)})
+                        bp["build_sent"] = True
                         memory.pop("_bunker_pending", None)
                         log("[defense] bunker build_now dist=%.0f" % dist)
             # b) Supply Depot wall in front of Bunker — keep 2 SCVs mining
