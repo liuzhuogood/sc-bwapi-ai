@@ -1525,7 +1525,7 @@ def macro_commands(st, memory):
             # offset anchor so build_near has room to search (CC center
             # often has 0 legal tiles at map edge)
             anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
-            cmds.extend(try_build_step(memory, "supply_depot_auto", "补给站",
+            cmds.extend(try_build_step(memory, "supply_depot", "补给站",
                                        SUPPLY_DEPOT, st, dr, anchor=anchor, ttl=15.0))
             memory["supply_depot_until"] = time.time() + 8
             log("[macro] supply depot -> supply %d/%d minerals=%d" % (
