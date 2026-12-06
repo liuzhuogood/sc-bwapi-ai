@@ -1790,14 +1790,17 @@ class TmuxLLM(object):
         log("[llm] tmux LLM prime timeout, continuing anyway")
 
     def _capture(self):
+        # sc-llm is a TMUX session: capture-pane is the right tool.  The
+        # old code ran `screen -S sc-llm -X hardcopy`, which fails with
+        # "No screen session found" and left a stale empty
+        # /tmp/sc_llm_screen.txt, so every extraction saw 0 chars.
         import subprocess as sp
-        r = sp.run(["screen", "-S", self.session, "-X", "hardcopy", "/tmp/sc_llm_screen.txt"],
-                    capture_output=True, text=True, timeout=5)
         try:
-            return open("/tmp/sc_llm_screen.txt").read()
-        except:
+            r = sp.run(["tmux", "capture-pane", "-p", "-t", self.session],
+                       capture_output=True, text=True, timeout=5)
+            return r.stdout or ""
+        except Exception:
             return ""
-        return r.stdout or ""
 
     def _send(self, text):
         import subprocess as sp
@@ -1820,9 +1823,17 @@ class TmuxLLM(object):
             else:
                 stable_count = 0
             prev_lines = len(lines)
+            # stable AND we actually have a JSON reply: pi finished thinking
+            # and wrote the answer.  Line-count stability alone fires too
+            # early (pi thinking does not add lines, so 3x0.5s looks stable
+            # while the model is still working).
             if stable_count >= 3:
-                break
+                resp = self._extract_response(prompt)
+                if resp:
+                    log("[llm] tmux reply (%d chars): %s" % (len(resp), resp[:120]))
+                    return resp
             time.sleep(0.5)
+        # timeout: return whatever we have
         resp = self._extract_response(prompt)
         log("[llm] tmux reply (%d chars): %s" % (len(resp), resp[:120]))
         return resp
@@ -2268,6 +2279,11 @@ def wait_in_game(link, limit=240, click_xy=None):
     last_click = 0.0
     last_enter = 0.0
     last_title_click = 0.0
+    # The loading screen takes 60-100 s; clicking during it is wasted
+    # input (the buttons are not rendered yet).  Wait 30 s before any
+    # input, then start walking the title screen.
+    time.sleep(30)
+    t0 = time.time()
     while time.time() - t0 < limit:
         s = link.poll()
         if s:
