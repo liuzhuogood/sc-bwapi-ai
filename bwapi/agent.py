@@ -208,16 +208,35 @@ def my_player(st):
             # fallback: compute supply from units if bridge reports 0
             if p.get("supplyTotal", 0) == 0:
                 my = [u for u in st.get("units", []) if u["player"] == st["self"]]
-                # Terran: Supply Depot provides 8 supply each
+                # buildings don't use supply; only units do
+                unit_types = set()
+                for ut in (MARINE, FIREBAT, MEDIC, VULTURE, GOLIATH,
+                           SIEGE_TANK_TANK, SIEGE_TANK_SIEGE, SCV,
+                           ZERGLING, HYDRALISK, DRONE, OVERLORD,
+                           MUTALISK, SCV_MINERAL if False else 0):
+                    if ut:
+                        unit_types.add(ut)
+                # simpler: count units that are not buildings
                 if RACE == "terran":
                     depots = len([u for u in my if u["type"] == SUPPLY_DEPOT])
                     p["supplyTotal"] = depots * 8
-                    p["supplyUsed"] = len(my)
+                    # only SCVs and army units use supply, not buildings
+                    p["supplyUsed"] = len([u for u in my
+                                          if u["type"] not in
+                                          (COMMAND_CENTER, SUPPLY_DEPOT, REFINERY,
+                                           BARRACKS, FACTORY, STARPORT,
+                                           MISSILE_TURRET, BUNKER,
+                                           ENGINEERING_BAY)])
                 else:
-                    # Zerg: Overlord provides 8 supply each
                     ol = len([u for u in my if u["type"] == OVERLORD])
                     p["supplyTotal"] = ol * 8
-                    p["supplyUsed"] = len(my) - ol  # overlords don't count
+                    p["supplyUsed"] = len([u for u in my
+                                           if u["type"] not in
+                                           (HATCHERY, LAIR, HIVE,
+                                            SPAWNING_POOL, HYDRALISK_DEN,
+                                            SPIRE, EXTRACTOR,
+                                            CREEP_COLONY, SUNKEN_COLONY,
+                                            OVERLORD)])
             return p
     return {}
 
