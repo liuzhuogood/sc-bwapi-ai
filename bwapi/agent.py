@@ -1241,6 +1241,12 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
         return []
     a = memory.get("build_try") or {}
     if a.get("sid") != sid:
+        # check if another step is already pending the same building type
+        prev = memory.get("build_try") or {}
+        if (prev.get("tile") is not None and now - prev.get("t0", 0) < 15.0
+                and memory.get("pending_btype") == btype):
+            memory["blocked"] = "等%s建造中" % label
+            return []
         a = {"sid": sid, "n": 0, "tile": None, "t0": 0.0, "drone": None}
         memory["build_try"] = a
 
@@ -1320,6 +1326,7 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     a.update({"n": a["n"] + 1, "tile": (tx, ty), "t0": now,
               "drone": d["index"], "frame": st.get("frame", 0)})
     memory["build_try"] = a
+    memory["pending_btype"] = btype
     memory["blocked"] = "等%s建造中" % label
     log("[macro] %s -> %s attempt %d tile=(%d,%d) drone=%d%s" % (
         sid, label, a["n"], tx, ty, d["index"],
