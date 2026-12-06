@@ -1415,17 +1415,17 @@ def macro_commands(st, memory):
                   if u["player"] != st["self"]
                   and u["type"] not in MINERAL_TYPES and u["type"] != 188
                   and (u["x"] - home_base["x"]) ** 2
-                  + (u["y"] - home_base["y"]) ** 2 < 1200 * 1200]
-        if threat and time.time() - memory.get("last_defense", 0) > 8:
+                  + (u["y"] - home_base["y"]) ** 2 < 1800 * 1800]
+        if threat and time.time() - memory.get("last_defense", 0) > 5:
             memory["last_defense"] = time.time()
-            # pull idle drones back to the base
+            # pull ALL drones back to the base — not just idle ones
             for d in dr:
-                if d["order"] in IDLE_ORDERS or d["order"] not in MINING_ORDERS:
-                    cmds.append({"cmd": "move", "unit": d["index"],
-                                 "x": home_base["x"], "y": home_base["y"]})
+                cmds.append({"cmd": "move", "unit": d["index"],
+                             "x": home_base["x"], "y": home_base["y"]})
             # emergency train: hydralisk if den exists, else zergling
-            if ls and supply_left >= 1:
-                den = any(u["type"] == HYDRALISK_DEN for u in my)
+            # train MULTIPLE per trigger if multiple larvae available
+            den = any(u["type"] == HYDRALISK_DEN for u in my)
+            while ls and supply_left >= 1:
                 if den and mins >= 75 and gas >= 25:
                     cmds.append({"cmd": "train", "unit": ls[0]["index"],
                                  "extra": HYDRALISK})
@@ -1433,6 +1433,9 @@ def macro_commands(st, memory):
                 elif mins >= 50 and any(u["type"] == SPAWNING_POOL for u in my):
                     cmds.append({"cmd": "train", "unit": ls[0]["index"],
                                  "extra": ZERGLING})
+                    ls = ls[1:]
+                else:
+                    break
             # send existing army to intercept
             army_def = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
             if army_def and threat:
