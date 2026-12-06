@@ -1492,7 +1492,8 @@ def macro_commands(st, memory):
         if memory.get("build_order") == "1v2":
             sunken_done = len([u for u in my if u["type"] == SUNKEN_COLONY])
             max_cols = 4 if len(bases) >= 2 else 2
-            if sunken_done < max_cols and mins >= 200 \
+            creep_total = len([u for u in my if u["type"] in (CREEP_COLONY, SUNKEN_COLONY)])
+            if sunken_done < max_cols and creep_total < max_cols and mins >= 200 \
                     and (threat or len(army_now) >= 4):
                 creep_now = [u for u in my if u["type"] == CREEP_COLONY]
                 for c in creep_now[:max_cols - sunken_done]:
