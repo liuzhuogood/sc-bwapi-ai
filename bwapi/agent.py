@@ -797,7 +797,7 @@ def rules_commands(st, memory):
               and u.get("isCompleted", True)]
         supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
         if (cc and supply_left >= 1 and p.get("minerals", 0) >= 50
-                and len(drones(st)) < 8):
+                and len(drones(st)) < 6):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
         ls = larvas(st)
@@ -1080,7 +1080,7 @@ BUILD_ORDERS = {
         {"id": "marines", "label": "4枪兵", "stage": "兵力",
          "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
         {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 25, "need": ["barracks"]},
+         "expand": True, "minerals": 50, "need": ["barracks"]},
         {"id": "barracks2", "label": "二兵营", "stage": "科技",
          "build": BARRACKS, "minerals": 150, "need": ["expand"]},
         {"id": "bunker", "label": "地堡", "stage": "防御",
@@ -1551,7 +1551,7 @@ def macro_commands(st, memory):
         # Terran: train SCV from Command Center
         cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
         # Terran worker cap: 8 for 1 base, +4 per extra base
-        terran_cap = 8 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
+        terran_cap = 6 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
         if (cc and len(dr) < terran_cap and mins >= 50 and supply_left >= 1
                 and not (step is not None and "train" in step)):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
