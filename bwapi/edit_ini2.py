@@ -13,6 +13,7 @@ import sys
 
 INI = r"C:\StarCraft\bwapi-data\bwapi.ini"
 MAP = "maps/BroodWar/AIIDE/(2)Benzene.scx"
+MAP_1V2 = "maps/BroodWar/AIIDE/(3)Aztec.scx"
 
 
 def set_section(lines, sec, kv):
@@ -76,6 +77,10 @@ def main():
     if mode == "solo":
         auto = {"auto_menu": "SINGLE_PLAYER", "game": "BWAPI",
                 "enemy_count": "1", "enemy_race": "Zerg"}
+    elif mode == "1v2":
+        auto = {"auto_menu": "SINGLE_PLAYER", "game": "BWAPI",
+                "enemy_count": "2", "enemy_race": "Zerg"}
+        common["map"] = MAP_1V2
     elif mode == "host":
         auto = {"auto_menu": "LAN", "lan_mode": "Local Area Network (UDP)",
                 "game": "BWAPI", "wait_for_min_players": "2",
@@ -85,7 +90,7 @@ def main():
                 "game": "BWAPI", "wait_for_min_players": "2",
                 "wait_for_max_players": "2"}
     else:
-        raise SystemExit("mode must be solo|host|join")
+        raise SystemExit("mode must be solo|host|join|1v2")
     auto.update(common)
 
     lines = set_section(lines, "ai", {"ai": "bwapi-data/AI/dummy.dll"})
