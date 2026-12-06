@@ -1120,8 +1120,7 @@ def step_done(step, st, memory):
     ok = False
     if "build" in step:
         ok = any(u["type"] == step["build"] and u.get("isCompleted", True)
-                 for u in my) \
-            or ("built_" + sid) in memory.get("built", ())
+                 for u in my)
     elif step.get("extractor"):
         gt = REFINERY if RACE == "terran" else EXTRACTOR
         ok = any(u["type"] == gt for u in my)
