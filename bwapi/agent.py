@@ -842,9 +842,8 @@ def macro_hatch_tiles(st):
 # --------------------------------------------------------------------------
 BUILD_ORDERS = {
     # 1v2: two computers rush early zerglings; get pool + 4 lings out FIRST
-    # for defense, THEN extractor/gas.  Prioritise hydralisks over zergling
-    # aggression: 4 lings defend, 8 hydras attack.  attack_min=15 so the AI
-    # does not send a small wave at two bases (suicide).
+    # for defense, THEN extractor/gas.  Expand EARLY (right after den) so a
+    # second base sustains economy if the first falls.  attack_min=15.
     "1v2": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
          "build": SPAWNING_POOL, "minerals": 100, "need": []},
@@ -857,13 +856,13 @@ BUILD_ORDERS = {
         {"id": "den", "label": "刺蛇塔", "stage": "科技",
          "build": HYDRALISK_DEN, "minerals": 100, "gas": 100,
          "need": ["pool", "extractor"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["den"]},
         {"id": "hydras", "label": "8条刺蛇", "stage": "兵力",
          "train": HYDRALISK, "minerals": 75, "gas": 25, "count": 8,
-         "need": ["den"]},
+         "need": ["expand"]},
         {"id": "lair", "label": "升二级基地", "stage": "科技",
-         "morph": LAIR, "minerals": 150, "gas": 100, "need": ["den"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["hydras"]},
+         "morph": LAIR, "minerals": 150, "gas": 100, "need": ["expand"]},
         {"id": "spire", "label": "飞龙塔", "stage": "科技",
          "build": SPIRE, "minerals": 200, "gas": 150, "need": ["lair"]},
         {"id": "mutas", "label": "6条飞龙", "stage": "兵力",
