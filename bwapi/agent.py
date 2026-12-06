@@ -1333,6 +1333,11 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
              "prev_drone": prev.get("drone") if prev.get("sid") == sid else None}
         memory["build_try"] = a
 
+    # use the tile the bridge ACTUALLY placed (lastBuild), not the anchor
+    # we requested — build_near lets the bridge pick the nearest legal tile,
+    # which may differ from the anchor we sent.
+    lb = st.get("lastBuild") or {}
+
     # Terran: if we sent move last tick and SCV is now close, send build
     if RACE == "terran" and a.get("tile") is not None and not lb.get("type") == btype:
         d = [u for u in my_units(st) if u["index"] == a.get("drone")]
@@ -1351,10 +1356,6 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
                     sid, dist, d[0]["index"]))
                 return [cmd]
 
-    # use the tile the bridge ACTUALLY placed (lastBuild), not the anchor
-    # we requested — build_near lets the bridge pick the nearest legal tile,
-    # which may differ from the anchor we sent.
-    lb = st.get("lastBuild") or {}
     actual_tile = (lb.get("x"), lb.get("y")) if lb.get("type") == btype else a["tile"]
     pending = actual_tile is not None and now - a["t0"] < ttl
     if pending:
