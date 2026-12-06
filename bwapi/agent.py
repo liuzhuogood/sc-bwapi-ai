@@ -1293,18 +1293,33 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     """
     now = time.time()
     # check for completed OR under-construction buildings of this type
-    if any(u["type"] == btype for u in my_units(st)):
-        if any(u["type"] == btype and u.get("isCompleted", True)
-               for u in my_units(st)):
-            memory["build_try"] = None
-            memory.pop("pending_btype", None)
-            memory.setdefault("built", set()).add("built_" + sid)
-            return []
-        # under construction: mark as pending, don't build another
+    pending_bld = [u for u in my_units(st) if u["type"] == btype
+                   and not u.get("isCompleted", True)]
+    completed_bld = [u for u in my_units(st) if u["type"] == btype
+                    and u.get("isCompleted", True)]
+    if completed_bld:
         memory["build_try"] = None
         memory.pop("pending_btype", None)
-        memory["blocked"] = "等%s建造中" % label
+        memory.setdefault("built", set()).add("built_" + sid)
         return []
+    if pending_bld:
+        # If the building has been under construction for > 30s, the
+        # builder probably died — allow rebuilding.
+        first_seen = memory.get("_bld_%s_seen" % btype, 0)
+        now_ts = time.time()
+        if first_seen == 0:
+            memory["_bld_%s_seen" % btype] = now_ts
+        elif now_ts - first_seen > 30.0:
+            # Builder died, clear and retry
+            memory["_bld_%s_seen" % btype] = now_ts
+            memory["build_try"] = None
+            memory.pop("pending_btype", None)
+            memory["blocked"] = "补给站建造超时，重建"
+        else:
+            memory["build_try"] = None
+            memory.pop("pending_btype", None)
+            memory["blocked"] = "等%s建造中" % label
+            return []
     a = memory.get("build_try") or {}
     if a.get("sid") != sid:
         # check if another step is already pending the same building type
