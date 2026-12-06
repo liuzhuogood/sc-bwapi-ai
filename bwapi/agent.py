@@ -2853,6 +2853,25 @@ def main():
             # after the macro layer has committed to an attack, the LLM may not
             # pull the army back toward home
             proposed = filter_attack_targets(proposed, st, rejected)
+        if not args.no_macro and memory.get("build_order") == "1v2":
+            # 1v2: block LLM attack_move when army is too small — sending 4
+            # lings/hydras at two computer bases is suicide and leaves home
+            # undefended.  Only the macro push (army >= attack_min) may attack.
+            army_now = len([u for u in my_units(st)
+                            if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+            amin = memory.get("attack_min", 10)
+            if 0 < army_now < amin:
+                kept = []
+                for c in proposed:
+                    if c["cmd"] == "attack_move":
+                        rejected.append({"cmd": c,
+                                         "why": "1v2: army %d < attack_min %d" % (
+                                             army_now, amin)})
+                        log("[filter] 1v2 attack_move dropped army=%d<%d" % (
+                            army_now, amin))
+                    else:
+                        kept.append(c)
+                proposed = kept
         if not args.no_macro:
             my = my_units(st)
             if not any(u["type"] == SPAWNING_POOL for u in my) \
