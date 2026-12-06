@@ -796,6 +796,16 @@ def rules_commands(st, memory):
         cc = [u for u in my_units(st) if u["type"] == COMMAND_CENTER
               and u.get("isCompleted", True)]
         supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
+        # SCVs near buildings under construction must not be re-tasked
+        building_scvs = set()
+        for u in my_units(st):
+            if u["type"] in (SUPPLY_DEPOT, BARRACKS, FACTORY, BUNKER,
+                            ENGINEERING_BAY, MISSILE_TURRET,
+                            COMMAND_CENTER):
+                if not u.get("isCompleted", True):
+                    for d in drones(st):
+                        if ((d["x"] - u["x"]) ** 2 + (d["y"] - u["y"]) ** 2) < 150 * 150:
+                            building_scvs.add(d["index"])
         if (cc and supply_left >= 1 and p.get("minerals", 0) >= 50
                 and len(drones(st)) < 6):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
