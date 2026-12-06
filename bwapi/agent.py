@@ -1356,15 +1356,17 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
             dy = (d[0]["y"] - a["tile"][1] * 32) ** 2
             dist = (dx + dy) ** 0.5
             if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2):
-                # SCV is close and idle/moving - send build now
-                cmd = {"cmd": "build", "unit": d[0]["index"],
-                       "x": a["tile"][0], "y": a["tile"][1],
-                       "extra": btype}
-                a["t0"] = now
-                memory["build_try"] = a
-                log("[macro] %s -> build_now dist=%.0f drone=%d" % (
-                    sid, dist, d[0]["index"]))
-                return [cmd]
+                # SCV is close and idle/moving - send build now (once per tile)
+                if not a.get("build_sent"):
+                    cmd = {"cmd": "build", "unit": d[0]["index"],
+                           "x": a["tile"][0], "y": a["tile"][1],
+                           "extra": btype}
+                    a["t0"] = now
+                    a["build_sent"] = True
+                    memory["build_try"] = a
+                    log("[macro] %s -> build_now dist=%.0f drone=%d" % (
+                        sid, dist, d[0]["index"]))
+                    return [cmd]
 
     actual_tile = (lb.get("x"), lb.get("y")) if lb.get("type") == btype else a["tile"]
     pending = actual_tile is not None and now - a["t0"] < ttl
