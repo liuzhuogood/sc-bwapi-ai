@@ -1073,18 +1073,18 @@ BUILD_ORDERS = {
          "build": BARRACKS, "minerals": 150, "need": ["supply_depot"]},
         {"id": "marines", "label": "4枪兵", "stage": "兵力",
          "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 100, "need": ["barracks"]},
-        {"id": "expand2", "label": "开三矿", "stage": "扩张",
-         "expand": True, "minerals": 100, "need": ["expand"]},
         {"id": "refinery", "label": "精炼厂", "stage": "前期经济",
-         "extractor": True, "minerals": 100, "need": ["expand"]},
+         "extractor": True, "minerals": 100, "need": ["barracks"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
          "gas_drones": 4, "need": ["refinery"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 100, "need": ["refinery"]},
+        {"id": "expand2", "label": "开三矿", "stage": "扩张",
+         "expand": True, "minerals": 100, "need": ["expand"]},
+        {"id": "barracks2", "label": "二兵营", "stage": "科技",
+         "build": BARRACKS, "minerals": 150, "need": ["expand"]},
         {"id": "factory", "label": "工厂", "stage": "科技",
-         "build": FACTORY, "minerals": 150, "gas": 50, "need": ["refinery"]},
-        {"id": "marines_firebats", "label": "持续出枪兵火兵", "stage": "兵力",
-         "train": MARINE, "minerals": 50, "count": 8, "need": ["factory"]},
+         "build": FACTORY, "minerals": 150, "gas": 50, "need": ["barracks2"]},
         {"id": "eng_bay", "label": "工程湾", "stage": "科技",
          "build": ENGINEERING_BAY, "minerals": 75, "gas": 25, "need": ["factory"]},
         {"id": "missile_turret", "label": "导弹塔", "stage": "防御",
@@ -1678,15 +1678,18 @@ def macro_commands(st, memory):
     # 4) spend surplus on army: Zerg uses spare larva; Terran trains from
     #    Barracks/Factory when the build order step is not a train step.
     if RACE == "terran":
-        # Terran: keep training marines/firebats from Barracks when not on a train step
+        # Terran: continuously train marines from Barracks (batch train)
         army_now = [u for u in my if u["type"] in ARMY_TYPES]
-        if (step is not None and "train" not in step and mins >= 50
-                and supply_left >= 1):
-            rax = [u for u in my if u["type"] == BARRACKS
-                   and u.get("isCompleted", True)]
-            if rax and len(army_now) < 20:
+        rax = [u for u in my if u["type"] == BARRACKS
+               and u.get("isCompleted", True)]
+        if rax and supply_left >= 1:
+            # train as many marines as supply and minerals allow
+            while supply_left >= 1 and mins >= 50 and len(army_now) < 30:
                 cmds.append({"cmd": "train", "unit": rax[0]["index"],
                              "extra": MARINE})
+                supply_left -= 1
+                mins -= 50
+                army_now.append("marine")
     else:
         ling = [u for u in my if u["type"] == ZERGLING]
         army_now = [u for u in my if u["type"] in ARMY_TYPES]
