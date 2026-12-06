@@ -2042,8 +2042,13 @@ def macro_commands(st, memory):
         log("[combat] army=%d->target foe#%s hp=%d" % (
             len(army), tgt_foe["index"], tgt_foe["hp"]))
     # strategic push: push enemy base when army is strong enough
-    if (len(army) >= memory.get("attack_min", 10)
-          and time.time() - memory.get("last_attack", 0) > 45):
+    _amin = memory.get("attack_min", 10)
+    _lat = time.time() - memory.get("last_attack", 0)
+    if len(army) > 0 and len(army) % 5 == 0:
+        log("[push-dbg] army=%d amin=%d lat=%.0f foes=%d" % (
+            len(army), _amin, _lat, len(foes)))
+    if (len(army) >= _amin
+          and _lat > 45):
         log("[push-check] army=%d amin=%d" % (len(army), memory.get("attack_min", 10)))
         # 1v2: don't push until second base is ready — need a fallback
         if memory.get("build_order") == "1v2" and len(bases) < 2:
