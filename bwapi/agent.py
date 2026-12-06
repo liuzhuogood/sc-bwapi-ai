@@ -660,9 +660,10 @@ def rules_commands(st, memory):
     ls = larvas(st)
     supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
     if ls:
-        if supply_left <= 1 and p.get("minerals", 0) >= 100:
+        pool = any(u["type"] == SPAWNING_POOL for u in my_units(st))
+        if pool and supply_left <= 1 and p.get("minerals", 0) >= 100:
             cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
-        elif p.get("minerals", 0) >= 50 and supply_left > 1 and len(drones(st)) < 9:
+        elif pool and p.get("minerals", 0) >= 50 and supply_left > 1 and len(drones(st)) < 9:
             cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
     return cmds
 
@@ -1213,9 +1214,10 @@ def macro_commands(st, memory):
     # 0) supply first: an Overlord must not wait for anything else.
     #    A 20 s lockout prevents the classic spam: supplyTotal only rises when
     #    the Overlord finishes, so a naive tick kept buying one every larva.
+    pool = any(u["type"] == SPAWNING_POOL for u in my)
     if (supply_left <= 2 and mins >= 100 and ls and not egg
             and time.time() > memory.get("overlord_until", 0)
-            and supply_total < 180):
+            and supply_total < 180 and pool):
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
         memory["overlord_until"] = time.time() + 22
         log("[macro] overlord -> supply %d/%d minerals=%d" % (
@@ -1223,7 +1225,6 @@ def macro_commands(st, memory):
         ls = []
 
     # 1) economy: drones (more per base, plus the 3 on gas)
-    pool = any(u["type"] == SPAWNING_POOL for u in my)
     # 2026-12-04: 9+4 was too thin for a long game - the ladder needs ~1700
     # minerals after the extractor (den 100, 6 hydras 450, lair 150, spire 200,
     # 6 mutas 600) and the larva/drone budget has to cover 3 gas miners too.
@@ -1233,7 +1234,7 @@ def macro_commands(st, memory):
     # drone_cap=16+4=20 was eating every larva, so the step stayed blocked
     # with "缺幼虫" forever (measured in logs/i1/agent_run_20261206-001823.log).
     if len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1 \
-            and not (step is not None and "train" in step):
+            and not (step is not None and "train" in step) and pool:
 
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
         ls = ls[1:]
