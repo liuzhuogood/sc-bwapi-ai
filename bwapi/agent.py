@@ -1274,7 +1274,7 @@ def macro_commands(st, memory):
     army_cnt = len([u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
     if (len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1 \
             and not (step is not None and "train" in step) and pool
-            and (army_cnt >= 10 or len(dr) >= drone_cap - 4)):
+            and (army_cnt >= 10 or len(dr) < 4 or len(dr) >= drone_cap - 4)):
 
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
         ls = ls[1:]
