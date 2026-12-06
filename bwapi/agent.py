@@ -1999,12 +1999,14 @@ def macro_commands(st, memory):
     foes = [u for u in st.get("units", [])
             if u["player"] != st["self"]
             and u["type"] not in MINERAL_TYPES and u["type"] != 188]
+    combat_units = set()
     if foes and army:
         # focus fire: all units attack the nearest visible enemy
         # pick the enemy unit with lowest HP (focus fire = kill one fast)
         tgt_foe = min(foes, key=lambda u: u["hp"])
         # units in combat: attack the target
         for u in army:
+            combat_units.add(u["index"])
             d = ((u["x"] - tgt_foe["x"]) ** 2 + (u["y"] - tgt_foe["y"]) ** 2) ** 0.5
             if d < 400:
                 # in range: attack the target unit (not attack_move)
@@ -2029,9 +2031,8 @@ def macro_commands(st, memory):
                                  "x": home["x"], "y": home["y"]})
         log("[combat] army=%d->target foe#%s hp=%d" % (
             len(army), tgt_foe["index"], tgt_foe["hp"]))
-    # strategic push: LLM decides when to push (prompt has game state)
-    # macro layer only provides info, doesn't force attacks
-    elif (len(army) >= memory.get("attack_min", 10)
+    # strategic push: push enemy base when army is strong enough
+    if (len(army) >= memory.get("attack_min", 10)
           and time.time() - memory.get("last_attack", 0) > 45):
         # 1v2: don't push until second base is ready — need a fallback
         if memory.get("build_order") == "1v2" and len(bases) < 2:
@@ -2050,24 +2051,26 @@ def macro_commands(st, memory):
                 if tgt:
                     # keep 5 units as home guard — don't send the entire army
                     reserve = 5 if memory.get("build_order") == "1v2" else 0
-                    push_army = army[reserve:] if reserve < len(army) else []
+                    push_army = [u for u in army[reserve:]
+                                 if u["index"] not in combat_units]
                     for u in push_army:
                         cmds.append({"cmd": "attack_move", "unit": u["index"],
                                      "x": tgt[0], "y": tgt[1]})
                     memory["last_attack"] = time.time()
-                    log("[push] army=%d reserve=%d -> enemy base (%d,%d)" % (
-                        len(army), reserve, tgt[0], tgt[1]))
+                    log("[push] army=%d combat=%d -> enemy base (%d,%d)" % (
+                        len(army), len(combat_units), tgt[0], tgt[1]))
         else:
             tgt = enemy_center(st)
             if tgt:
                 reserve = 5 if memory.get("build_order") == "1v2" else 0
-                push_army = army[reserve:] if reserve < len(army) else []
+                push_army = [u for u in army[reserve:]
+                             if u["index"] not in combat_units]
                 for u in push_army:
                     cmds.append({"cmd": "attack_move", "unit": u["index"],
                                  "x": tgt[0], "y": tgt[1]})
                 memory["last_attack"] = time.time()
-                log("[push] army=%d reserve=%d -> enemy base (%d,%d)" % (
-                    len(army), reserve, tgt[0], tgt[1]))
+                log("[push] army=%d combat=%d -> enemy base (%d,%d)" % (
+                    len(army), len(combat_units), tgt[0], tgt[1]))
 
     # remember which drone is on build duty so nothing re-tasks it
     for c in cmds:
