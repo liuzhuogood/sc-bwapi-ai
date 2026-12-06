@@ -667,7 +667,7 @@ def rules_commands(st, memory):
         # 2026-12-06: never train drones while the build order is on a train
         # step (4条狗/8条刺蛇/6条飞龙) — the larva must go to the army, not
         # the economy (this was eating every larva, lings never hatched).
-        train_step = memory.get("next_step") in ("4条狗", "8条刺蛇", "6条飞龙")
+        train_step = memory.get("next_step") in ("8条狗", "8条刺蛇", "6条飞龙")
         if pool and supply_left <= 1 and p.get("minerals", 0) >= 100:
             cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
         elif (pool and p.get("minerals", 0) >= 50 and supply_left > 1
@@ -860,8 +860,8 @@ BUILD_ORDERS = {
     "1v2": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
          "build": SPAWNING_POOL, "minerals": 100, "need": []},
-        {"id": "lings", "label": "4条狗", "stage": "兵力",
-         "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
+        {"id": "lings", "label": "8条狗", "stage": "兵力",
+         "train": ZERGLING, "minerals": 50, "count": 8, "need": ["pool"]},
         {"id": "expand", "label": "开二矿", "stage": "扩张",
          "expand": True, "minerals": 200, "need": ["pool"]},
         {"id": "expand2", "label": "开三矿", "stage": "扩张",
@@ -891,8 +891,8 @@ BUILD_ORDERS = {
          "extractor": True, "minerals": 50, "need": ["pool"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
          "gas_drones": 4, "need": ["extractor"]},
-        {"id": "lings", "label": "4条狗", "stage": "兵力",
-         "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
+        {"id": "lings", "label": "8条狗", "stage": "兵力",
+         "train": ZERGLING, "minerals": 50, "count": 8, "need": ["pool"]},
         {"id": "den", "label": "刺蛇塔", "stage": "科技",
          "build": HYDRALISK_DEN, "minerals": 100, "gas": 100,
          "need": ["pool", "extractor"]},
