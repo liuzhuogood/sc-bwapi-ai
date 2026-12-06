@@ -1485,32 +1485,37 @@ def macro_commands(st, memory):
 
         # 4c) sunken colony defense (1v2): creep colony -> morph -> sunken.
         #     Cheap static defense (125 each) that kills attacking armies
-        #     while hydralisks shoot from behind the buildings.  Triggered when
-        #     enemies approach the base; up to 4 colonies per base.
-        # 2026-12-06: build PROACTIVELY once the army is real (>=8) — waiting
-        # for threat means the colony lands after the attack already started.
-        if (memory.get("build_order") == "1v2" and len(colonies_sunken(my)) < 4
-                and mins >= 250 and (threat or len(army_now) >= 4)):
-            creep_now = [u for u in my if u["type"] == CREEP_COLONY]
-            if creep_now:
-                c = creep_now[0]
-                if memory.get("sunken_morph_unit") != c["index"]:
-                    cmds.append({"cmd": "morph", "unit": c["index"],
-                                 "extra": SUNKEN_COLONY})
-                    memory["sunken_morph_unit"] = c["index"]
-                    log("[defense] morph creep colony %d -> sunken" % c["index"])
-            elif time.time() - memory.get("last_sunken_build", 0) > 10:
-                d = pick_builder(dr, (home_base["x"] // 32,
-                                      home_base["y"] // 32), memory)
-                if d:
-                    cmds.append({"cmd": "build_near", "unit": d["index"],
-                                 "x": home_base["x"] // 32,
-                                 "y": home_base["y"] // 32,
-                                 "extra": CREEP_COLONY,
-                                 "skip": memory.get("sunken_try", 0)})
-                    memory["sunken_try"] = memory.get("sunken_try", 0) + 1
-                    memory["last_sunken_build"] = time.time()
-                    log("[defense] build creep colony near base drone=%d" % d["index"])
+        #     while hydralisks shoot from behind the buildings.
+        # 2026-12-06: count only FINISHED sunken colonies for the cap, and
+        # morph every built creep colony (the old code skipped the whole
+        # block once 4 creep+sunken existed, leaving 5 colonies unmorphed).
+        # While the 2nd base is still pending keep the cap at 2 so colonies
+        # do not eat the expansion tiles.
+        if memory.get("build_order") == "1v2":
+            sunken_done = len([u for u in my if u["type"] == SUNKEN_COLONY])
+            max_cols = 4 if len(bases) >= 2 else 2
+            if sunken_done < max_cols and mins >= 250 \
+                    and (threat or len(army_now) >= 4):
+                creep_now = [u for u in my if u["type"] == CREEP_COLONY]
+                for c in creep_now[:max_cols - sunken_done]:
+                    if memory.get("sunken_morph_unit") != c["index"]:
+                        cmds.append({"cmd": "morph", "unit": c["index"],
+                                     "extra": SUNKEN_COLONY})
+                        memory["sunken_morph_unit"] = c["index"]
+                        log("[defense] morph creep colony %d -> sunken" % c["index"])
+                if not creep_now \
+                        and time.time() - memory.get("last_sunken_build", 0) > 10:
+                    d = pick_builder(dr, (home_base["x"] // 32,
+                                          home_base["y"] // 32), memory)
+                    if d:
+                        cmds.append({"cmd": "build_near", "unit": d["index"],
+                                     "x": home_base["x"] // 32,
+                                     "y": home_base["y"] // 32,
+                                     "extra": CREEP_COLONY,
+                                     "skip": memory.get("sunken_try", 0)})
+                        memory["sunken_try"] = memory.get("sunken_try", 0) + 1
+                        memory["last_sunken_build"] = time.time()
+                        log("[defense] build creep colony near base drone=%d" % d["index"])
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
