@@ -82,6 +82,7 @@ def main():
                 "enemy_count": "2", "enemy_race": "Zerg"}
         common["map"] = MAP_1V2
     elif mode == "terran1v2":
+        common["map"] = MAP  # use Benzene (same as solo) for testing
         auto = {"auto_menu": "SINGLE_PLAYER", "game": "BWAPI",
                 "enemy_count": "2", "enemy_race": "Terran"}
         common["map"] = MAP_1V2
