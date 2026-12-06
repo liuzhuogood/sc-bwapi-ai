@@ -841,6 +841,34 @@ def macro_hatch_tiles(st):
 # The LLM only picks the plan (--build-order), never the individual steps.
 # --------------------------------------------------------------------------
 BUILD_ORDERS = {
+    # 1v2: two computers rush early zerglings; get pool + lings out FIRST
+    # for defense, THEN extractor/gas.  attack_min raised so the AI does not
+    # send a 4-ling wave at two bases (suicide).
+    "1v2": [
+        {"id": "pool", "label": "狗池", "stage": "前期经济",
+         "build": SPAWNING_POOL, "minerals": 100, "need": []},
+        {"id": "lings", "label": "6条狗", "stage": "兵力",
+         "train": ZERGLING, "minerals": 50, "count": 6, "need": ["pool"]},
+        {"id": "extractor", "label": "气矿", "stage": "前期经济",
+         "extractor": True, "minerals": 50, "need": ["pool"]},
+        {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
+         "gas_drones": 4, "need": ["extractor"]},
+        {"id": "den", "label": "刺蛇塔", "stage": "科技",
+         "build": HYDRALISK_DEN, "minerals": 100, "gas": 100,
+         "need": ["pool", "extractor"]},
+        {"id": "hydras", "label": "6条刺蛇", "stage": "兵力",
+         "train": HYDRALISK, "minerals": 75, "gas": 25, "count": 6,
+         "need": ["den"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["hydras"]},
+        {"id": "lair", "label": "升二级基地", "stage": "科技",
+         "morph": LAIR, "minerals": 150, "gas": 100, "need": ["den"]},
+        {"id": "spire", "label": "飞龙塔", "stage": "科技",
+         "build": SPIRE, "minerals": 200, "gas": 150, "need": ["lair"]},
+        {"id": "mutas", "label": "6条飞龙", "stage": "兵力",
+         "train": MUTALISK, "minerals": 100, "gas": 100, "count": 6,
+         "need": ["spire"]},
+    ],
     "hydra": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
          "build": SPAWNING_POOL, "minerals": 100, "need": []},
