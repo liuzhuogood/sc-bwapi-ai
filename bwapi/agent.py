@@ -1345,7 +1345,7 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
             dx = (d[0]["x"] - a["tile"][0] * 32) ** 2
             dy = (d[0]["y"] - a["tile"][1] * 32) ** 2
             dist = (dx + dy) ** 0.5
-            if dist < 60 and d[0]["order"] in (3, 6, 85, 86, 87, 90):
+            if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2):
                 # SCV is close and idle/moving - send build now
                 cmd = {"cmd": "build_near", "unit": d[0]["index"],
                        "x": a["tile"][0], "y": a["tile"][1],
