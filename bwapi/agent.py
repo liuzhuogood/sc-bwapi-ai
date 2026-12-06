@@ -1081,8 +1081,6 @@ BUILD_ORDERS = {
          "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
         {"id": "expand", "label": "开二矿", "stage": "扩张",
          "expand": True, "minerals": 50, "need": ["barracks"]},
-        {"id": "expand2", "label": "开三矿", "stage": "扩张",
-         "expand": True, "minerals": 100, "need": ["expand"]},
         {"id": "barracks2", "label": "二兵营", "stage": "科技",
          "build": BARRACKS, "minerals": 150, "need": ["expand"]},
         {"id": "bunker", "label": "地堡", "stage": "防御",
