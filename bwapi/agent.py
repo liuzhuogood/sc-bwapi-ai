@@ -807,7 +807,7 @@ def rules_commands(st, memory):
                         if ((d["x"] - u["x"]) ** 2 + (d["y"] - u["y"]) ** 2) < 150 * 150:
                             building_scvs.add(d["index"])
         if (cc and supply_left >= 1 and p.get("minerals", 0) >= 50
-                and len(drones(st)) < 6):
+                and len(drones(st)) < 4):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
         ls = larvas(st)
@@ -1539,7 +1539,7 @@ def macro_commands(st, memory):
             anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
             cmds.extend(try_build_step(memory, "supply_depot", "补给站",
                                        SUPPLY_DEPOT, st, dr, anchor=anchor, ttl=15.0))
-            memory["supply_depot_until"] = time.time() + 8
+            memory["supply_depot_until"] = time.time() + 5
             log("[macro] supply depot -> supply %d/%d minerals=%d" % (
                 supply_used, supply_total, mins))
     else:
@@ -1563,7 +1563,7 @@ def macro_commands(st, memory):
         # Terran: train SCV from Command Center
         cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
         # Terran worker cap: 8 for 1 base, +4 per extra base
-        terran_cap = 6 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
+        terran_cap = 4 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
         if (cc and len(dr) < terran_cap and mins >= 50 and supply_left >= 1
                 and not (step is not None and "train" in step)):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
