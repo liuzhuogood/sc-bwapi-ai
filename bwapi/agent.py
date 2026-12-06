@@ -1151,14 +1151,8 @@ def step_done(step, st, memory):
     my = my_units(st)
     ok = False
     if "build" in step:
-        bld_units = [u for u in my if u["type"] == step["build"]]
         ok = any(u["type"] == step["build"] and u.get("isCompleted", True)
                  for u in my)
-        if ok:
-            log("[step_done] %s: %d %s found (completed=%s)" % (
-                sid, len(bld_units),
-                TYPE_NAMES.get(step["build"], step["build"]),
-                [u.get("isCompleted") for u in bld_units]))
     elif step.get("extractor"):
         gt = REFINERY if RACE == "terran" else EXTRACTOR
         ok = any(u["type"] == gt for u in my)
@@ -1192,8 +1186,15 @@ def block_reason(step, st, p, ls, dr, need_building=None):
     if step.get("extractor") and not any(
             u["type"] in GEYSER_TYPES for u in st.get("units", [])):
         return "看不到气矿"
-    if "train" in step and not ls:
-        return "缺兵营" if RACE == "terran" else "缺幼虫"
+    if "train" in step:
+        if RACE == "terran":
+            train_bld = BARRACKS if step["train"] != SIEGE_TANK_TANK else FACTORY
+            if not any(u["type"] == train_bld and u.get("isCompleted", True)
+                      for u in my_units(st)):
+                return "缺兵营"
+        else:
+            if not ls:
+                return "缺幼虫"
     if step.get("build") and not dr:
         return "缺农民"
     if step.get("morph") and not hives(st):
@@ -1460,8 +1461,7 @@ def macro_commands(st, memory):
         # Terran: build Supply Depot when supply is tight
         if (supply_left <= 0 and mins >= 150 and bases
                 and time.time() > memory.get("supply_depot_until", 0)
-                and supply_total < 200
-                and memory.get("pending_btype") != SUPPLY_DEPOT):
+                and supply_total < 200):
             # offset anchor so build_near has room to search (CC center
             # often has 0 legal tiles at map edge)
             anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
