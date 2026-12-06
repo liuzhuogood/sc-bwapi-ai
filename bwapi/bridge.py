@@ -209,9 +209,6 @@ def read_state(gd, limit=300):
     players = []
     for i in range(min(12, max(0, data.playerCount))):
         p = data.players[i]
-        nm = p.name.decode("ascii", "replace").strip("\x00")
-        if not nm:
-            continue
         players.append({
             "participating": bool(p.isParticipating),
             "id": i,
