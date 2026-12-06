@@ -1862,6 +1862,9 @@ def detect_llm(args):
     """Direct keep-alive HTTP (default) -> local pi CLI -> remote CLI over ssh."""
     if args.llm == "rules":
         return None
+    if args.llm == "tmux":
+        ask = TmuxLLM(llm="pi", model=args.llm_model)
+        return LLM("tmux:pi", "tmux", ask, args.llm_timeout)
     if args.llm in ("auto", "http"):
         base = args.http_base or os.environ.get("OPENAI_BASE_URL")
         key = args.http_key or os.environ.get("OPENAI_API_KEY")
@@ -2166,8 +2169,9 @@ def main():
     ap.add_argument("--interval", type=float, default=4.0, help="seconds per round")
     ap.add_argument("--max-cmds", type=int, default=5)
     ap.add_argument("--llm", default="auto",
-                    choices=["auto", "http", "cli", "ssh", "rules"],
-                    help="auto = keep-alive HTTP, then local pi CLI, then ssh")
+                    choices=["auto", "http", "cli", "ssh", "tmux", "rules"],
+                    help="auto = keep-alive HTTP, then local pi CLI, then ssh; "
+                         "tmux = multi-round LLM in a tmux session")
     ap.add_argument("--llm-timeout", type=float, default=25.0)
     ap.add_argument("--llm-model", default="magpie/group/bin",
                     help="pi CLI id; the HTTP backend strips the 'magpie/' prefix")
