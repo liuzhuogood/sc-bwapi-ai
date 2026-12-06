@@ -664,9 +664,14 @@ def rules_commands(st, memory):
     supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
     if ls:
         pool = any(u["type"] == SPAWNING_POOL for u in my_units(st))
+        # 2026-12-06: never train drones while the build order is on a train
+        # step (4条狗/8条刺蛇/6条飞龙) — the larva must go to the army, not
+        # the economy (this was eating every larva, lings never hatched).
+        train_step = memory.get("next_step") in ("4条狗", "8条刺蛇", "6条飞龙")
         if pool and supply_left <= 1 and p.get("minerals", 0) >= 100:
             cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
-        elif pool and p.get("minerals", 0) >= 50 and supply_left > 1 and len(drones(st)) < 9:
+        elif (pool and p.get("minerals", 0) >= 50 and supply_left > 1
+                and len(drones(st)) < 9 and not train_step):
             cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
     return cmds
 
@@ -1494,7 +1499,7 @@ def macro_commands(st, memory):
         if memory.get("build_order") == "1v2":
             sunken_done = len([u for u in my if u["type"] == SUNKEN_COLONY])
             max_cols = 4 if len(bases) >= 2 else 2
-            if sunken_done < max_cols and mins >= 250 \
+            if sunken_done < max_cols and mins >= 200 \
                     and (threat or len(army_now) >= 4):
                 creep_now = [u for u in my if u["type"] == CREEP_COLONY]
                 for c in creep_now[:max_cols - sunken_done]:
