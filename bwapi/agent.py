@@ -1358,9 +1358,9 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
             if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2):
                 # SCV is close and idle/moving - send build now (once per tile)
                 if not a.get("build_sent"):
-                    cmd = {"cmd": "build", "unit": d[0]["index"],
+                    cmd = {"cmd": "build_near", "unit": d[0]["index"],
                            "x": a["tile"][0], "y": a["tile"][1],
-                           "extra": btype}
+                           "extra": btype, "skip": a["n"]}
                     a["t0"] = now
                     a["build_sent"] = True
                     memory["build_try"] = a
