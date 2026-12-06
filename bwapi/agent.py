@@ -1327,12 +1327,17 @@ def colonies_sunken(my):
 
 
 def pick_builder(dr, tile, memory):
-    """Nearest drone, rotating among the three nearest on retries so a stuck
-    builder cannot block the step forever.  None when no drone is available."""
+    """Nearest idle SCV/drone (not mining, not building), rotating among the
+    three nearest on retries so a stuck builder cannot block the step
+    forever.  None when no drone is available."""
     if not dr:
         return None
+    # skip units currently building (order 0=idle, 3=gather; other = building)
     cand = sorted(dr, key=lambda u: dist2(u, {"x": tile[0] * 32,
                                               "y": tile[1] * 32}))
+    cand = [u for u in cand if u.get("order", 0) in (0, 3)]
+    if not cand:
+        return None
     k = memory.get("builder_rot", 0)
     memory["builder_rot"] = k + 1
     return cand[k % max(1, min(3, len(cand)))]
@@ -1739,8 +1744,9 @@ def macro_commands(st, memory):
         if RACE == "terran" and home_base:
             bunkers = [u for u in my if u["type"] == BUNKER]
             turrets = [u for u in my if u["type"] == MISSILE_TURRET]
-            # a) build Bunker when threatened (max 4)
+            # a) build Bunker when threatened (max 4) — keep 2 SCVs mining
             if (threat and len(bunkers) < 4 and mins >= 100
+                    and len(dr) >= 4
                     and time.time() - memory.get("last_bunker_build", 0) > 10):
                 bx, by = home_base["x"] // 32, home_base["y"] // 32
                 d = pick_builder(dr, (bx + 5, by), memory)
@@ -1751,8 +1757,9 @@ def macro_commands(st, memory):
                     memory["bunker_try"] = memory.get("bunker_try", 0) + 1
                     memory["last_bunker_build"] = time.time()
                     log("[defense] build bunker near base drone=%d" % d["index"])
-            # b) Supply Depot wall in front of Bunker
+            # b) Supply Depot wall in front of Bunker — keep 2 SCVs mining
             if (bunkers and mins >= 150 and supply_left <= 8
+                    and len(dr) >= 4
                     and time.time() - memory.get("last_sd_wall", 0) > 15):
                 b0 = bunkers[0]
                 d = pick_builder(dr, (b0["x"] // 32, b0["y"] // 32 - 2), memory)
@@ -1788,8 +1795,9 @@ def macro_commands(st, memory):
                                      "x": b["x"], "y": b["y"]})
                         log("[defense] scv repairing bunker %d hp=%d" % (
                             b["index"], b["hp"]))
-            # e) Missile Turret (max 4) for air defense
+            # e) Missile Turret (max 4) — keep 2 SCVs mining
             if (threat and len(turrets) < 4 and mins >= 125
+                    and len(dr) >= 4
                     and time.time() - memory.get("last_turret_build", 0) > 10):
                 bx, by = home_base["x"] // 32, home_base["y"] // 32
                 d = pick_builder(dr, (bx - 1, by + 5), memory)
@@ -1815,6 +1823,15 @@ def macro_commands(st, memory):
                         cmds.append({"cmd": "morph", "unit": t["index"],
                                      "extra": SIEGE_TANK_SIEGE})
                         log("[defense] tank %d -> siege mode near bunker" % t["index"])
+
+            # g) return idle SCVs to mining (after building/repairing defense)
+            for s in dr:
+                if s.get("isIdle") and s["type"] == SCV:
+                    m = nearest_mineral(s, st)
+                    if m:
+                        cmds.append({"cmd": "gather", "unit": s["index"],
+                                     "target": m["index"]})
+                        log("[defense] idle SCV %d -> mining" % s["index"])
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in ARMY_TYPES]
