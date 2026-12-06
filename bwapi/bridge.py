@@ -36,7 +36,8 @@ NON_ARMY_TYPES = (35, 36, 41, 42)
 
 # tile footprints used to reject illegal build spots before they reach the game
 BUILD_SIZES = {131: (4, 3), 132: (4, 3), 133: (4, 3),
-               135: (3, 2), 141: (3, 3), 139: (2, 2), 142: (3, 2), 149: (2, 2)}
+               135: (3, 2), 141: (3, 3), 139: (2, 2), 142: (3, 2), 149: (2, 2),
+               143: (2, 2)}   # creep colony (sunken morphs from it)
 GAS_BUILDINGS = (149, 110)   # Extractor / Refinery sit on a geyser
 
 # StarCraft's map viewport at 640x480 (the bottom ~120 px is the console/HUD).

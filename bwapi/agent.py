@@ -58,6 +58,7 @@ HYDRALISK, MUTALISK = 38, 43
 HATCHERY, LAIR, HIVE = 131, 132, 133
 SPAWNING_POOL, EVOLUTION_CHAMBER, EXTRACTOR = 142, 139, 149
 HYDRALISK_DEN, SPIRE = 135, 141
+CREEP_COLONY, SUNKEN_COLONY = 143, 146   # BWAPI 4.1.1 UnitTypes (verified)
 MINERAL_TYPES = (176, 177, 178)
 GEYSER_TYPES = (188,)
 TYPE_NAMES = {
@@ -66,6 +67,7 @@ TYPE_NAMES = {
     131: "Zerg_Hatchery", 132: "Zerg_Lair", 133: "Zerg_Hive",
     135: "Zerg_Hydralisk_Den", 139: "Zerg_Evolution_Chamber",
     141: "Zerg_Spire", 142: "Zerg_Spawning_Pool", 149: "Zerg_Extractor",
+    143: "Zerg_Creep_Colony", 146: "Zerg_Sunken_Colony",
     176: "Mineral_Field", 177: "Mineral_Field", 178: "Mineral_Field",
     188: "Vespene_Geyser",
 }
@@ -75,7 +77,8 @@ ZH_NAMES = {DRONE: "农民", ZERGLING: "狗", HYDRALISK: "刺蛇",
             MUTALISK: "飞龙", OVERLORD: "宿主", LARVA: "幼虫",
             SPAWNING_POOL: "狗池", EXTRACTOR: "气矿", HATCHERY: "基地",
             LAIR: "二级基地", HYDRALISK_DEN: "刺蛇塔", SPIRE: "飞龙塔",
-            EVOLUTION_CHAMBER: "进化腔"}
+            EVOLUTION_CHAMBER: "进化腔", CREEP_COLONY: "蠕变菌落",
+             SUNKEN_COLONY: "地刺"}
 BUILDABLE = {SPAWNING_POOL: 200, EXTRACTOR: 50, EVOLUTION_CHAMBER: 75,
              HYDRALISK_DEN: 100, SPIRE: 200}
 HIVES = (HATCHERY, LAIR, HIVE)
@@ -1034,7 +1037,7 @@ def reserved_units(memory):
     return set()
 
 
-def build_gate(memory, sid, ttl=45.0):
+def build_gate(memory, sid, st, ttl=45.0):
     """Only one build command per target at a time.
 
     Re-issuing BuildPosition every macro tick restarts the drone's walk, so a
@@ -1046,10 +1049,19 @@ def build_gate(memory, sid, ttl=45.0):
     now = time.time()
     if pb and pb.get("step") == sid:
         if now - pb["t"] < ttl:
+            # check if builder drone is still alive
+            builder = pb.get("drone")
+            if builder is not None:
+                alive = any(u["index"] == builder for u in my_units(st))
+                if not alive:
+                    # builder died — re-dispatch immediately
+                    memory["pending_build"] = None
+                    memory["blocked"] = "建造者被打死，重派"
+                    return True
             return False
         memory["pending_build"] = None
         memory["blocked"] = "建造超时，换位置重试"
-    memory["pending_build"] = {"step": sid, "t": now}
+    memory["pending_build"] = {"step": sid, "t": now, "drone": None}
     return True
 
 
@@ -1157,6 +1169,11 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     return [cmd]
 
 
+def colonies_sunken(my):
+    """Creep colonies + sunken colonies (for the defense layer)."""
+    return [u for u in my if u["type"] in (CREEP_COLONY, SUNKEN_COLONY)]
+
+
 def pick_builder(dr, tile, memory):
     """Nearest drone, rotating among the three nearest on retries so a stuck
     builder cannot block the step forever."""
@@ -1221,11 +1238,13 @@ def macro_commands(st, memory):
     #    A 20 s lockout prevents the classic spam: supplyTotal only rises when
     #    the Overlord finishes, so a naive tick kept buying one every larva.
     pool = any(u["type"] == SPAWNING_POOL for u in my)
-    if (supply_left <= 2 and mins >= 100 and ls and not egg
+    # 2026-12-06: train overlord earlier (supply_left<=3, mins>=50) and
+    # shorter lockout (15s) — 136s of supply-block is game-losing.
+    if (supply_left <= 3 and mins >= 50 and ls and not egg
             and time.time() > memory.get("overlord_until", 0)
-            and supply_total < 180 and pool):
+            and supply_total < 200 and pool):
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": OVERLORD})
-        memory["overlord_until"] = time.time() + 22
+        memory["overlord_until"] = time.time() + 15
         log("[macro] overlord -> supply %d/%d minerals=%d" % (
             supply_used, supply_total, mins))
         ls = []
@@ -1326,7 +1345,7 @@ def macro_commands(st, memory):
                 memory["blocked"] = "缺农民" if bases else "没有基地"
         elif step.get("morph"):
             if bases and not egg:
-                if build_gate(memory, sid, 150.0):
+                if build_gate(memory, sid, st, 150.0):
                     cmds.append({"cmd": "morph", "unit": bases[0]["index"],
                                  "extra": step["morph"]})
                     log("[macro] step %s -> morph %s on unit %d minerals=%d "
@@ -1336,7 +1355,7 @@ def macro_commands(st, memory):
                     memory["blocked"] = "等升级完成"
         elif step.get("expand"):
             if time.time() - memory.get("last_expand", 0) > 12 and dr:
-                if not build_gate(memory, sid, 40.0):
+                if not build_gate(memory, sid, st, 40.0):
                     memory["blocked"] = "等二矿建造中"
                 else:
                     nat = natural_target(st)
@@ -1357,6 +1376,8 @@ def macro_commands(st, memory):
                         cmds.append({"cmd": "build_near", "unit": d["index"],
                                      "x": tx, "y": ty, "extra": HATCHERY,
                                      "skip": memory.get("expand_try", 0)})
+                        memory["pending_build"] = {"step": sid, "t": time.time(),
+                                                   "drone": d["index"]}
                         memory["expand_try"] = memory.get("expand_try", 0) + 1
                         memory["last_expand"] = time.time()
                         memory["camera_unit"] = d["index"]
@@ -1466,6 +1487,33 @@ def macro_commands(st, memory):
                                  "x": tx, "y": ty})
                 log("[defense] threat=%d army=%d guard=%d -> intercept (%d,%d)" % (
                     len(threat), len(army_def), guard, tx, ty))
+
+        # 4c) sunken colony defense (1v2): creep colony -> morph -> sunken.
+        #     Cheap static defense (125 each) that kills attacking armies
+        #     while hydralisks shoot from behind the buildings.  Triggered when
+        #     enemies approach the base; up to 4 colonies per base.
+        if (memory.get("build_order") == "1v2" and len(colonies_sunken(my)) < 4
+                and mins >= 250 and threat):
+            creep_now = [u for u in my if u["type"] == CREEP_COLONY]
+            if creep_now:
+                c = creep_now[0]
+                if memory.get("sunken_morph_unit") != c["index"]:
+                    cmds.append({"cmd": "morph", "unit": c["index"],
+                                 "extra": SUNKEN_COLONY})
+                    memory["sunken_morph_unit"] = c["index"]
+                    log("[defense] morph creep colony %d -> sunken" % c["index"])
+            elif time.time() - memory.get("last_sunken_build", 0) > 10:
+                d = pick_builder(dr, (home_base["x"] // 32,
+                                      home_base["y"] // 32), memory)
+                if d:
+                    cmds.append({"cmd": "build_near", "unit": d["index"],
+                                 "x": home_base["x"] // 32,
+                                 "y": home_base["y"] // 32,
+                                 "extra": CREEP_COLONY,
+                                 "skip": memory.get("sunken_try", 0)})
+                    memory["sunken_try"] = memory.get("sunken_try", 0) + 1
+                    memory["last_sunken_build"] = time.time()
+                    log("[defense] build creep colony near base drone=%d" % d["index"])
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]

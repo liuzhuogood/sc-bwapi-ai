@@ -3,7 +3,7 @@
 ## 目标
 让 StarCraft BWAPI AI 用 LLM 推理打赢电脑。
 - 虫族 1v1 ✅ 已赢（98杀37死）
-- 虫族 1v2 🔄 迭代中（当前最好 93杀23死）
+- 虫族 1v2 🔄 迭代中（当前最好 153杀68死）
 - 人族 1v1 待开发
 - 神族 1v1 待开发
 
@@ -91,9 +91,11 @@ BUILD_ORDERS = {
 
 ### 防御系统（通用）
 
-- 基地 1200px 内有敌 → 拉农民回基地 + 紧急出兵 + 部队拦截
+- 基地 1800px 内有敌 → 紧急出兵 + 部队拦截（留 10 条守家，1v2）
+- 农民不拉回基地送死：仅敌人 <600px 攻基地时撤到二矿
+- 地刺防御（1v2）：敌人近基地时建蠕变菌落→morph 地刺，最多 4 座
 - 推之前检查基地 900px 内有敌 → 不推，防守
-- LLM attack_move 在 army < attack_min 时拦截（1v2 专用）
+- LLM attack_move 在 army < attack_min 时拦截（1v2 专用，attack_min=25）
 - 低血量单位后撤（狗<12hp / 刺蛇<25hp）
 
 ## 虫族 1v2 迭代经验
@@ -135,6 +137,7 @@ BUILD_ORDERS = {
 | 行号 | 功能 |
 |------|------|
 | ~843 | BUILD_ORDERS dict |
+| tactics_kb.md | 1v2 战术知识库（网上研究整理） |
 | ~1477 | macro push 逻辑（attack_min + 二矿检查 + 基地威胁检查） |
 | ~1528 | filter_attack_targets（LLM attack_move 过滤） |
 | ~2855 | 1v2 LLM attack_move 拦截（army<attack_min） |
