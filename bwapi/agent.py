@@ -1492,8 +1492,10 @@ def macro_commands(st, memory):
         #     Cheap static defense (125 each) that kills attacking armies
         #     while hydralisks shoot from behind the buildings.  Triggered when
         #     enemies approach the base; up to 4 colonies per base.
+        # 2026-12-06: build PROACTIVELY once the army is real (>=8) — waiting
+        # for threat means the colony lands after the attack already started.
         if (memory.get("build_order") == "1v2" and len(colonies_sunken(my)) < 4
-                and mins >= 250 and threat):
+                and mins >= 250 and (threat or len(army_now) >= 8)):
             creep_now = [u for u in my if u["type"] == CREEP_COLONY]
             if creep_now:
                 c = creep_now[0]
