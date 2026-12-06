@@ -3350,6 +3350,23 @@ def main():
                     continue
                 keep.append(c)
             proposed = keep
+        # Secondary check: reject gather for units whose order is not
+        # mining/idle (they are walking to a build site or building).
+        # The validate() check uses the order at validation time, but the
+        # order can change between validation and execution (race condition).
+        if RACE == "terran":
+            keep = []
+            for c in proposed:
+                if c["cmd"] == "gather":
+                    u = [x for x in st.get("units", [])
+                         if x["index"] == c.get("unit")]
+                    if u and u[0].get("order", 0) not in (0, 3):
+                        rejected.append({"cmd": c,
+                                         "why": "SCV %d busy (order %d), not mining" % (
+                                             c.get("unit"), u[0].get("order", 0))})
+                        continue
+                keep.append(c)
+            proposed = keep
         if not args.no_macro and memory.get("last_attack"):
             # after the macro layer has committed to an attack, the LLM may not
             # pull the army back toward home
