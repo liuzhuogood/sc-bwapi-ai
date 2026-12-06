@@ -31,6 +31,8 @@ GAME_TABLE_NAME = "Local\\bwapi_shared_memory_game_list"
 
 # camera follow: base buildings and non-army unit types (both races).
 BASE_TYPES = (131, 132, 133, 106)          # Hatchery/Lair/Hive + Command Center
+NO_CREEP_TYPES = frozenset([106, 109, 110, 111, 112, 113, 114, 115, 116,
+    117, 118, 120, 122, 123, 124, 125])       # all Terran buildings: no creep needed
 NON_ARMY_TYPES = (35, 36, 41, 42, 7)      # Larva/Egg/Drone/Overlord + SCV
 
 # tile footprints used to reject illegal build spots before they reach the game
@@ -586,7 +588,8 @@ def issue(gd, cmds):
             # and the host walks them with `skip` (one build attempt per tile).
             btype = int(c.get("extra", 0))
             bw, bh = BUILD_SIZES.get(btype, (1, 1))
-            need_creep = btype not in GAS_BUILDINGS and btype not in BASE_TYPES
+            need_creep = (btype not in GAS_BUILDINGS and btype not in BASE_TYPES
+                          and btype not in NO_CREEP_TYPES)
             tiles = find_build_tiles(data, int(c.get("x", 0)), int(c.get("y", 0)),
                                      bw, bh, need_creep=need_creep)
             skip = int(c.get("skip", 0))
@@ -627,7 +630,7 @@ def issue(gd, cmds):
             if btype not in GAS_BUILDINGS:
                 # strict: the whole footprint must be on creep (Hatchery-class
                 # buildings may go on bare ground), see find_build_tiles().
-                need_creep = btype not in BASE_TYPES
+                need_creep = btype not in BASE_TYPES and btype not in NO_CREEP_TYPES
                 ok, why = placeable(data, tx, ty, bw, bh,
                                     require_creep=need_creep, dual_grid=False)
                 if not ok:
