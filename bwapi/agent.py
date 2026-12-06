@@ -1991,7 +1991,14 @@ def macro_commands(st, memory):
                         log("[defense] tank %d -> siege mode near bunker" % t["index"])
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
+    if not memory.get("_reached_combat"):
+        memory["_reached_combat"] = True
+        log("[macro-debug] reached combat section army=0")
     army = [u for u in my if u["type"] in ARMY_TYPES]
+    if not memory.get("_reached_army"):
+        memory["_reached_army"] = True
+        log("[macro-debug] army computed len=%d attack_min=%d" % (
+            len(army), memory.get("attack_min", 10)))
     if RACE == "terran":
         marines = [u for u in my if u["type"] == MARINE]
         firebats = [u for u in my if u["type"] == FIREBAT]
