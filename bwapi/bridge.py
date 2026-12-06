@@ -245,6 +245,12 @@ def read_state(gd, limit=300):
         if len(units) >= limit:
             break
 
+    # debug: log player supply
+    for pp in players:
+        if pp["id"] == self_id:
+            log("player %d: supply %d/%d min=%d gas=%d" % (
+                pp["id"], pp["supplyUsed"], pp["supplyTotal"],
+                pp["minerals"], pp["gas"]))
     return {
         "frame": data.frameCount,
         "inGame": bool(data.isInGame),
