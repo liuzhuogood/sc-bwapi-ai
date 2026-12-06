@@ -863,9 +863,9 @@ BUILD_ORDERS = {
         {"id": "lings", "label": "4条狗", "stage": "兵力",
          "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
         {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["pool"]},
+         "expand": True, "minerals": 200, "need": ["pool"]},
         {"id": "expand2", "label": "开三矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["expand"]},
+         "expand": True, "minerals": 200, "need": ["expand"]},
         {"id": "extractor", "label": "气矿", "stage": "前期经济",
          "extractor": True, "minerals": 50, "need": ["pool"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
@@ -1402,27 +1402,6 @@ def macro_commands(st, memory):
             elif supply_left < 1:
                 memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
 
-    # 3b) surplus minerals: if >500 and (no build step OR step is train-only),
-    #     expand — the AI should not sit on 3000+ minerals while waiting for
-    #     mutalisks to train.
-    step_is_train = step is not None and "train" in step and "build" not in step
-    if mins > 500 and (not step or step_is_train) and len(bases) < 3 and dr:
-        # no build order step left and lots of minerals: expand
-        if time.time() - memory.get("last_expand", 0) > 15:
-            nat = natural_target(st)
-            if nat:
-                cluster, base0 = nat
-                tiles = expansion_tiles(cluster, base0, st)
-                if tiles:
-                    tx, ty = tiles[memory.get("expand_try", 0) % len(tiles)]
-                    d = pick_builder(dr, (tx, ty), memory)
-                    cmds.append({"cmd": "build_near", "unit": d["index"],
-                                 "x": tx, "y": ty, "extra": HATCHERY,
-                                 "skip": memory.get("expand_try", 0)})
-                    memory["expand_try"] = memory.get("expand_try", 0) + 1
-                    memory["last_expand"] = time.time()
-                    log("[expand] surplus minerals -> %s anchor (%d,%d)" % (
-                        nat[0] if nat else "?", tx, ty))
 
     # 4) spend surplus larva on army: 4 lings push the step forward, then any
     #    extra money goes into a defensive pack so nothing sits idle.
