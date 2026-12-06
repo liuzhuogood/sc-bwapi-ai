@@ -1349,13 +1349,18 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     lb = st.get("lastBuild") or {}
 
     # Terran: if we sent move last tick and SCV is now close, send build
-    if RACE == "terran" and a.get("tile") is not None and not lb.get("type") == btype:
+    if RACE == "terran" and a.get("tile") is not None:
         d = [u for u in my_units(st) if u["index"] == a.get("drone")]
         if d:
             dx = (d[0]["x"] - a["tile"][0] * 32) ** 2
             dy = (d[0]["y"] - a["tile"][1] * 32) ** 2
             dist = (dx + dy) ** 0.5
-            if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2):
+            _lb_type = lb.get("type")
+            if not memory.get("_bn_dbg"):
+                memory["_bn_dbg"] = True
+                log("[bn-dbg] dist=%.0f order=%d lb_type=%s btype=%s build_sent=%s" % (
+                    dist, d[0]["order"], _lb_type, btype, a.get("build_sent")))
+            if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2) and not _lb_type == btype:
                 # SCV is close and idle/moving - send build now (once per tile)
                 if not a.get("build_sent"):
                     cmd = {"cmd": "build_near", "unit": d[0]["index"],
