@@ -842,13 +842,15 @@ def macro_hatch_tiles(st):
 # --------------------------------------------------------------------------
 BUILD_ORDERS = {
     # 1v2: two computers rush early zerglings; get pool + 4 lings out FIRST
-    # for defense, THEN extractor/gas.  Expand EARLY (right after den) so a
-    # second base sustains economy if the first falls.  attack_min=15.
+    # for defense, THEN expand EARLY (before gas) so a second base is ready
+    # before the computers mass-attack.  attack_min=15.
     "1v2": [
         {"id": "pool", "label": "狗池", "stage": "前期经济",
          "build": SPAWNING_POOL, "minerals": 100, "need": []},
         {"id": "lings", "label": "4条狗", "stage": "兵力",
          "train": ZERGLING, "minerals": 50, "count": 4, "need": ["pool"]},
+        {"id": "expand", "label": "开二矿", "stage": "扩张",
+         "expand": True, "minerals": 300, "need": ["pool"]},
         {"id": "extractor", "label": "气矿", "stage": "前期经济",
          "extractor": True, "minerals": 50, "need": ["pool"]},
         {"id": "gas4", "label": "4农民采气", "stage": "前期经济",
@@ -856,8 +858,6 @@ BUILD_ORDERS = {
         {"id": "den", "label": "刺蛇塔", "stage": "科技",
          "build": HYDRALISK_DEN, "minerals": 100, "gas": 100,
          "need": ["pool", "extractor"]},
-        {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 300, "need": ["den"]},
         {"id": "hydras", "label": "8条刺蛇", "stage": "兵力",
          "train": HYDRALISK, "minerals": 75, "gas": 25, "count": 8,
          "need": ["expand"]},
@@ -1477,9 +1477,10 @@ def macro_commands(st, memory):
     # macro layer only provides info, doesn't force attacks
     elif (len(army) >= memory.get("attack_min", 10)
           and time.time() - memory.get("last_attack", 0) > 45):
-        # Don't push if enemies are near our base — defend instead
-        home_base = bases[0] if bases else None
-        if home_base:
+        # 1v2: don't push until second base is ready — need a fallback
+        if memory.get("build_order") == "1v2" and len(bases) < 2:
+            log("[push] skipped: 1v2 needs 2 bases, have %d" % len(bases))
+        elif not bases:
             near_threat = [u for u in st.get("units", [])
                            if u["player"] != st["self"]
                            and u["type"] not in MINERAL_TYPES
