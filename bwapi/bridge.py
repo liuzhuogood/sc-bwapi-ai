@@ -219,8 +219,8 @@ def read_state(gd, limit=300):
             "race": p.race,
             "minerals": p.minerals,
             "gas": p.gas,
-            "supplyUsed": p.supplyUsed[0],
-            "supplyTotal": p.supplyTotal[0],
+            "supplyUsed": p.supplyUsed[i] if i < 3 else 0,
+            "supplyTotal": p.supplyTotal[i] if i < 3 else 0,
             "isEnemy": bool(p.isEnemy[self_id]) if 0 <= self_id < 12 else False,
         })
 
