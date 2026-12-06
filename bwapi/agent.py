@@ -1933,20 +1933,19 @@ def macro_commands(st, memory):
                     memory["sd_wall_try"] = memory.get("sd_wall_try", 0) + 1
                     memory["last_sd_wall"] = time.time()
                     log("[defense] supply depot wall in front of bunker")
-            # c) garrison: 3 Marines + 1 Firebat per Bunker
+            # c) garrison: send idle marines to nearest bunker (4 per bunker)
             for b in bunkers:
-                garrison = [u for u in my if u["type"] in (MARINE, FIREBAT)
-                            and u["index"] not in
-                            {g["index"] for g in
-                             [x for bb in bunkers for x in
-                              [u for u in my if u["type"] in (MARINE, FIREBAT)
-                               and (u["x"] - bb["x"]) ** 2 + (u["y"] - bb["y"]) ** 2 < 200 * 200]]}]
-                need = 4 - len(garrison)
+                bm = [u for u in my if u["type"] in (MARINE, FIREBAT)
+                      and (u["x"] - b["x"]) ** 2 + (u["y"] - b["y"]) ** 2 < 200 * 200]
+                need = 4 - len(bm)
                 if need > 0:
-                    for u in [u for u in my if u["type"] in (MARINE, FIREBAT)
-                              and u not in garrison][:need]:
+                    idle_m = [u for u in my if u["type"] in (MARINE, FIREBAT)
+                             and u["order"] in (3, 85, 86, 87, 90)
+                             and u["index"] not in {g["index"] for g in bm}]
+                    for u in idle_m[:need]:
                         cmds.append({"cmd": "move", "unit": u["index"],
                                      "x": b["x"], "y": b["y"]})
+                        log("[defense] marine %d -> bunker %d" % (u["index"], b["index"]))
             # d) SCV repair: send SCV to damaged Bunker
             for b in bunkers:
                 if b["hp"] < 400:
