@@ -1838,15 +1838,6 @@ def macro_commands(st, memory):
                                      "extra": SIEGE_TANK_SIEGE})
                         log("[defense] tank %d -> siege mode near bunker" % t["index"])
 
-            # g) return idle SCVs to mining (after building/repairing defense)
-            for s in dr:
-                if s.get("isIdle") and s["type"] == SCV:
-                    m = nearest_mineral(s, st)
-                    if m:
-                        cmds.append({"cmd": "gather", "unit": s["index"],
-                                     "target": m["index"]})
-                        log("[defense] idle SCV %d -> mining" % s["index"])
-
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in ARMY_TYPES]
     if RACE == "terran":
