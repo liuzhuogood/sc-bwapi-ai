@@ -1301,6 +1301,9 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
             return []
         tx, ty = tiles[a["n"] % len(tiles)]
         d = pick_builder(dr, (tx, ty), memory)
+        if d is None:
+            memory["blocked"] = "没有空闲SCV"
+            return []
         cmd = {"cmd": "build", "unit": d["index"], "x": tx, "y": ty,
                "extra": btype}
     else:
@@ -1308,6 +1311,9 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
             memory["blocked"] = "没有基地"
             return []
         d = pick_builder(dr, anchor, memory)
+        if d is None:
+            memory["blocked"] = "没有空闲SCV"
+            return []
         tx, ty = anchor
         cmd = {"cmd": "build_near", "unit": d["index"], "x": tx, "y": ty,
                "extra": btype, "skip": a["n"]}
