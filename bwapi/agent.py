@@ -1085,8 +1085,10 @@ BUILD_ORDERS = {
          "expand": True, "minerals": 100, "need": ["expand"]},
         {"id": "barracks2", "label": "二兵营", "stage": "科技",
          "build": BARRACKS, "minerals": 150, "need": ["expand"]},
+        {"id": "bunker", "label": "地堡", "stage": "防御",
+         "build": BUNKER, "minerals": 150, "need": ["barracks2"]},
         {"id": "factory", "label": "工厂", "stage": "科技",
-         "build": FACTORY, "minerals": 150, "gas": 0, "need": ["barracks2"]},
+         "build": FACTORY, "minerals": 150, "gas": 0, "need": ["bunker"]},
         {"id": "eng_bay", "label": "工程湾", "stage": "科技",
          "build": ENGINEERING_BAY, "minerals": 75, "gas": 25, "need": ["factory"]},
         {"id": "missile_turret", "label": "导弹塔", "stage": "防御",
@@ -1634,6 +1636,11 @@ def macro_commands(st, memory):
                 else:
                     memory["blocked"] = "等升级完成"
         elif step.get("expand"):
+            # If CC has been under construction for > 30s, retry
+            if (memory.get("_expand_seen", 0) and time.time() - memory["_expand_seen"] > 30
+                    and memory.get("pending_build")):
+                memory["_expand_seen"] = time.time()
+                memory.pop("pending_build", None)
             if time.time() - memory.get("last_expand", 0) > 12 and dr:
                 if not build_gate(memory, sid, st, 40.0):
                     memory["blocked"] = "等二矿建造中"
@@ -1665,6 +1672,7 @@ def macro_commands(st, memory):
                                                    "drone": d["index"]}
                         memory["expand_try"] = memory.get("expand_try", 0) + 1
                         memory["last_expand"] = time.time()
+                        memory["_expand_seen"] = memory.get("_expand_seen", 0) or time.time()
                         memory["camera_unit"] = d["index"]
                         memory["camera_until"] = time.time() + 12
                         log("[macro] step expand -> %s anchor (%d,%d) drone=%d "
