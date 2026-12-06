@@ -1796,7 +1796,12 @@ class TmuxLLM(object):
         # /tmp/sc_llm_screen.txt, so every extraction saw 0 chars.
         import subprocess as sp
         try:
-            r = sp.run(["tmux", "capture-pane", "-p", "-t", self.session],
+            # -S -500: the pane holds the full conversation (55k+ tokens),
+            # so the visible pane alone does not reach the newest reply
+            # (measured 2026-12-06: JSON was 200+ lines above the visible
+            # area without -S).
+            r = sp.run(["tmux", "capture-pane", "-p", "-S", "-500",
+                        "-t", self.session],
                        capture_output=True, text=True, timeout=5)
             return r.stdout or ""
         except Exception:
@@ -1815,6 +1820,7 @@ class TmuxLLM(object):
         deadline = time.time() + timeout
         prev_lines = 0
         stable_count = 0
+        t_start = time.time()
         while time.time() < deadline:
             out = self._capture()
             lines = out.strip().split("\n")
@@ -1823,13 +1829,13 @@ class TmuxLLM(object):
             else:
                 stable_count = 0
             prev_lines = len(lines)
-            # stable AND we actually have a JSON reply: pi finished thinking
-            # and wrote the answer.  Line-count stability alone fires too
-            # early (pi thinking does not add lines, so 3x0.5s looks stable
-            # while the model is still working).
-            if stable_count >= 3:
+            # pi needs >=5 s to think + write; before that the extraction
+            # grabs the echoed prompt text (which also contains {"idea":...})
+            # instead of the reply (measured 2026-12-06).  After 5 s, require
+            # 5x0.5 s of stability AND a reply that differs from the prompt.
+            if time.time() - t_start > 5.0 and stable_count >= 5:
                 resp = self._extract_response(prompt)
-                if resp:
+                if resp and len(resp) < 200:
                     log("[llm] tmux reply (%d chars): %s" % (len(resp), resp[:120]))
                     return resp
             time.sleep(0.5)
