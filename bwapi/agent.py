@@ -1741,7 +1741,10 @@ class TmuxLLM(object):
         self.llm = llm
         self.model = model
         self._start()
-        self._prime()
+        # only prime a session we just created; an existing one (e.g. one
+        # the human opened in a Terminal to watch) is already ready
+        if not self._exists():
+            self._prime()
 
     def _start(self):
         import subprocess as sp
@@ -1763,6 +1766,15 @@ class TmuxLLM(object):
         sp.call(["tmux", "new-session", "-d", "-s", self.session, shell_cmd])
         log("[llm] tmux session %s started: %s" % (self.session, " ".join(cmd)))
         time.sleep(3)
+
+    def _exists(self):
+        import subprocess as sp
+        try:
+            sp.run(["tmux", "has-session", "-t", self.session],
+                   capture_output=True, timeout=3)
+            return True
+        except Exception:
+            return False
 
     def _prime(self):
         import subprocess as sp
@@ -1816,23 +1828,35 @@ class TmuxLLM(object):
         return resp
 
     def _extract_response(self, prompt):
-        # The reply is the LAST JSON object in the pane — the newest thing
-        # on screen.  Find the last line starting with { and collect until
-        # the closing }.
+        # The reply is the LAST JSON object in the pane: find the last line
+        # that starts with '{' (leading whitespace allowed) and collect down
+        # to where the brace depth returns to 0, so multi-line JSON (pi wraps
+        # long replies) is captured whole.  The old rfind('{')/rfind('}')
+        # approach grabbed braces out of the echoed prompt text (the prompt
+        # itself contains {"idea":...} examples) and produced 0-char replies.
         out = self._capture()
         lines = out.split("\n")
+        start = None
         for i in range(len(lines) - 1, -1, -1):
-            s = lines[i].strip()
-            if s.startswith("{") and "}" in s:
-                return s
-            if s.startswith("{") and "}" not in s:
-                buf = [s]
-                for j in range(i + 1, len(lines)):
-                    buf.append(lines[j].strip())
-                    if "}" in lines[j]:
-                        return " ".join(buf)
+            if lines[i].lstrip().startswith("{"):
+                start = i
                 break
-        return ""
+        if start is None:
+            return ""
+        parts = []
+        depth = 0
+        for i in range(start, len(lines)):
+            parts.append(lines[i])
+            for ch in lines[i]:
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+            if depth <= 0:
+                break
+        if depth > 0:
+            return ""  # unbalanced braces: not a complete JSON object
+        return "\n".join(parts).strip()
 
     def close(self):
         import subprocess as sp
