@@ -1119,8 +1119,14 @@ def step_done(step, st, memory):
     my = my_units(st)
     ok = False
     if "build" in step:
+        bld_units = [u for u in my if u["type"] == step["build"]]
         ok = any(u["type"] == step["build"] and u.get("isCompleted", True)
                  for u in my)
+        if ok:
+            log("[step_done] %s: %d %s found (completed=%s)" % (
+                sid, len(bld_units),
+                TYPE_NAMES.get(step["build"], step["build"]),
+                [u.get("isCompleted") for u in bld_units]))
     elif step.get("extractor"):
         gt = REFINERY if RACE == "terran" else EXTRACTOR
         ok = any(u["type"] == gt for u in my)
