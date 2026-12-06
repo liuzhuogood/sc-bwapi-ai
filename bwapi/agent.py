@@ -1333,6 +1333,24 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
              "prev_drone": prev.get("drone") if prev.get("sid") == sid else None}
         memory["build_try"] = a
 
+    # Terran: if we sent move last tick and SCV is now close, send build
+    if RACE == "terran" and a.get("tile") is not None and not lb.get("type") == btype:
+        d = [u for u in my_units(st) if u["index"] == a.get("drone")]
+        if d:
+            dx = (d[0]["x"] - a["tile"][0] * 32) ** 2
+            dy = (d[0]["y"] - a["tile"][1] * 32) ** 2
+            dist = (dx + dy) ** 0.5
+            if dist < 60 and d[0]["order"] in (3, 6, 85, 86, 87, 90):
+                # SCV is close and idle/moving - send build now
+                cmd = {"cmd": "build_near", "unit": d[0]["index"],
+                       "x": a["tile"][0], "y": a["tile"][1],
+                       "extra": btype, "skip": a["n"]}
+                a["t0"] = now
+                memory["build_try"] = a
+                log("[macro] %s -> build_now dist=%.0f drone=%d" % (
+                    sid, dist, d[0]["index"]))
+                return [cmd]
+
     # use the tile the bridge ACTUALLY placed (lastBuild), not the anchor
     # we requested — build_near lets the bridge pick the nearest legal tile,
     # which may differ from the anchor we sent.
@@ -1419,13 +1437,11 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     log("[macro] %s -> %s attempt %d tile=(%d,%d) drone=%d%s" % (
         sid, label, a["n"], tx, ty, d["index"],
         "" if tiles is not None else " (bridge picks, skip=%d)" % (a["n"] - 1)))
-    # Terran: send move first so the SCV walks to the tile, then build
-    # on the next macro tick when the SCV is close. UC_BUILD alone
-    # was unreliable - the SCV stayed mining.
+    # Terran: send move first so the SCV walks to the tile
     if RACE == "terran":
         move_cmd = {"cmd": "move", "unit": d["index"],
                     "x": tx * 32, "y": ty * 32}
-        return [move_cmd, cmd]
+        return [move_cmd]
     return [cmd]
 
 
