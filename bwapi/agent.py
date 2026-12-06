@@ -797,7 +797,7 @@ def rules_commands(st, memory):
               and u.get("isCompleted", True)]
         supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
         if (cc and supply_left >= 1 and p.get("minerals", 0) >= 50
-                and len(drones(st)) < 5):
+                and len(drones(st)) < 4):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
         ls = larvas(st)
@@ -1334,7 +1334,7 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
         # within ~2 s; a refused tile leaves it mining/idle forever.
         # give 15s for the SCV to walk to the tile and start building
         # (SCVs start moving late - 6s stuck mining, then walk; 8s was too short)
-        stuck = (not refused and d and now - a["t0"] > 15.0
+        stuck = (not refused and d and now - a["t0"] > 25.0
                  and (d[0]["order"] in MINING_ORDERS
                       or d[0]["order"] in IDLE_ORDERS))
         if not refused and not stuck:
@@ -1487,7 +1487,7 @@ def macro_commands(st, memory):
     pool = any(u["type"] == SPAWNING_POOL for u in my)
     if RACE == "terran":
         # Terran: build Supply Depot when supply is tight
-        if (supply_left <= 0 and mins >= 150 and bases
+        if (supply_left <= 4 and mins >= 150 and bases
                 and time.time() > memory.get("supply_depot_until", 0)
                 and supply_total < 200):
             # offset anchor so build_near has room to search (CC center
@@ -1519,7 +1519,7 @@ def macro_commands(st, memory):
         # Terran: train SCV from Command Center
         cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
         # Terran worker cap: 8 for 1 base, +4 per extra base
-        terran_cap = 6 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
+        terran_cap = 4 + (3 if len(bases) >= 2 else 0) + (3 if len(bases) >= 3 else 0)
         if (cc and len(dr) < terran_cap and mins >= 50 and supply_left >= 1
                 and not (step is not None and "train" in step)):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
