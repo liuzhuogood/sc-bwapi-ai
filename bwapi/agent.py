@@ -1340,13 +1340,17 @@ def macro_commands(st, memory):
                     if tiles:
                         tx, ty = tiles[memory.get("expand_try", 0) % len(tiles)]
                         d = pick_builder(dr, (tx, ty), memory)
-                        cmds.append({"cmd": "build", "unit": d["index"], "x": tx,
-                                     "y": ty, "extra": HATCHERY})
+                        # build_near: let the bridge find the nearest legal tile
+                        # around the anchor — raw build with a specific tile
+                        # fails on maps where that tile is water/cliff.
+                        cmds.append({"cmd": "build_near", "unit": d["index"],
+                                     "x": tx, "y": ty, "extra": HATCHERY,
+                                     "skip": memory.get("expand_try", 0)})
                         memory["expand_try"] = memory.get("expand_try", 0) + 1
                         memory["last_expand"] = time.time()
                         memory["camera_unit"] = d["index"]
                         memory["camera_until"] = time.time() + 12
-                        log("[macro] step expand -> %s tile (%d,%d) drone=%d "
+                        log("[macro] step expand -> %s anchor (%d,%d) drone=%d "
                             "minerals=%d bases=%d" % (tgt, tx, ty, d["index"],
                                                       mins, len(bases)))
                     else:
@@ -1373,11 +1377,12 @@ def macro_commands(st, memory):
                 if tiles:
                     tx, ty = tiles[memory.get("expand_try", 0) % len(tiles)]
                     d = pick_builder(dr, (tx, ty), memory)
-                    cmds.append({"cmd": "build", "unit": d["index"], "x": tx,
-                                 "y": ty, "extra": HATCHERY})
+                    cmds.append({"cmd": "build_near", "unit": d["index"],
+                                 "x": tx, "y": ty, "extra": HATCHERY,
+                                 "skip": memory.get("expand_try", 0)})
                     memory["expand_try"] = memory.get("expand_try", 0) + 1
                     memory["last_expand"] = time.time()
-                    log("[expand] surplus minerals -> %s tile (%d,%d)" % (
+                    log("[expand] surplus minerals -> %s anchor (%d,%d)" % (
                         nat[0] if nat else "?", tx, ty))
 
     # 4) spend surplus larva on army: 4 lings push the step forward, then any
