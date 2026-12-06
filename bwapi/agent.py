@@ -1835,7 +1835,7 @@ class TmuxLLM(object):
             # 5x0.5 s of stability AND a reply that differs from the prompt.
             if time.time() - t_start > 5.0 and stable_count >= 5:
                 resp = self._extract_response(prompt)
-                if resp and len(resp) < 200:
+                if resp:
                     log("[llm] tmux reply (%d chars): %s" % (len(resp), resp[:120]))
                     return resp
             time.sleep(0.5)
@@ -1845,35 +1845,43 @@ class TmuxLLM(object):
         return resp
 
     def _extract_response(self, prompt):
-        # The reply is the LAST JSON object in the pane: find the last line
-        # that starts with '{' (leading whitespace allowed) and collect down
-        # to where the brace depth returns to 0, so multi-line JSON (pi wraps
-        # long replies) is captured whole.  The old rfind('{')/rfind('}')
-        # approach grabbed braces out of the echoed prompt text (the prompt
-        # itself contains {"idea":...} examples) and produced 0-char replies.
+        # The reply is the LAST JSON object in the pane: find lines that
+        # start with '{' (leading whitespace allowed), collect down to where
+        # the brace depth returns to 0, so multi-line JSON (pi wraps long
+        # replies) is captured whole, and keep only candidates that parse as
+        # a real JSON object.  The old rfind('{')/rfind('}') approach grabbed
+        # braces out of the echoed prompt text (the prompt itself contains
+        # {"idea":...} examples, and tmux line-wrapping can put that example
+        # at the start of its own line) and produced 0-char / garbage replies.
         out = self._capture()
         lines = out.split("\n")
-        start = None
-        for i in range(len(lines) - 1, -1, -1):
-            if lines[i].lstrip().startswith("{"):
-                start = i
-                break
-        if start is None:
-            return ""
-        parts = []
-        depth = 0
-        for i in range(start, len(lines)):
-            parts.append(lines[i])
-            for ch in lines[i]:
-                if ch == "{":
-                    depth += 1
-                elif ch == "}":
-                    depth -= 1
-            if depth <= 0:
-                break
-        if depth > 0:
-            return ""  # unbalanced braces: not a complete JSON object
-        return "\n".join(parts).strip()
+        for start in range(len(lines) - 1, -1, -1):
+            if not lines[start].lstrip().startswith("{"):
+                continue
+            parts = []
+            depth = 0
+            for i in range(start, len(lines)):
+                parts.append(lines[i])
+                for ch in lines[i]:
+                    if ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                if depth <= 0:
+                    break
+            if depth > 0:
+                continue  # unbalanced braces: incomplete, try an earlier one
+            text = "\n".join(parts).strip()
+            # pi wraps long replies mid-string, so the collected text can
+            # carry raw newlines INSIDE a JSON string literal (invalid
+            # JSON): retry with newlines normalized to spaces.
+            for cand in (text, text.replace("\n", " ")):
+                try:
+                    json.loads(cand)
+                except Exception:
+                    continue
+                return cand
+        return ""
 
     def close(self):
         import subprocess as sp
