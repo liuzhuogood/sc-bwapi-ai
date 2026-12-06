@@ -1490,8 +1490,9 @@ def macro_commands(st, memory):
     if RACE == "terran":
         # Terran: train SCV from Command Center
         cc = [u for u in my if u["type"] == COMMAND_CENTER and u.get("isCompleted", True)]
-        army_cnt = len([u for u in my if u["type"] in ARMY_TYPES])
-        if (cc and len(dr) < worker_cap and mins >= 50 and supply_left >= 1
+        # Terran worker cap: 8 for 1 base, +4 per extra base
+        terran_cap = 8 + (4 if len(bases) >= 2 else 0) + (4 if len(bases) >= 3 else 0)
+        if (cc and len(dr) < terran_cap and mins >= 50 and supply_left >= 1
                 and not (step is not None and "train" in step)):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
