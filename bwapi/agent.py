@@ -1269,8 +1269,12 @@ def macro_commands(st, memory):
     # do NOT train drones — the larva must go to the step, not the economy.
     # drone_cap=16+4=20 was eating every larva, so the step stayed blocked
     # with "缺幼虫" forever (measured in logs/i1/agent_run_20261206-001823.log).
-    if len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1 \
-            and not (step is not None and "train" in step) and pool:
+    # 2026-12-06: when the army is tiny (<10), larvae go to lings, not
+    # drones — an undefended base dies to the first scout pack.
+    army_cnt = len([u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+    if (len(dr) < drone_cap and ls and mins >= 50 and supply_left >= 1 \
+            and not (step is not None and "train" in step) and pool
+            and (army_cnt >= 10 or len(dr) >= drone_cap - 4)):
 
         cmds.append({"cmd": "train", "unit": ls[0]["index"], "extra": DRONE})
         ls = ls[1:]
