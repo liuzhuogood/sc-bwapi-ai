@@ -243,7 +243,11 @@ def prompt_state(st, memory):
                  "minerals, or defend (pull drones + attack threat). "
                  "Use attack to focus-fire a specific enemy unit. "
                  "Reply with {\"idea\":\"...\",\"cmds\":[...]}; idea is your "
-                 "one-phrase reason in Chinese (<=18 chars).")
+                 "one-phrase reason in Chinese (<=18 chars). "
+                 "Add \"next\":<seconds> (5-120) to say when you want the next "
+                 "round: if nothing urgent is happening (still mining, no "
+                 "enemy visible), set next=20-30 to avoid useless re-decisions; "
+                 "during combat or big changes set next=5.")
     return "\n".join(lines)
 
 
@@ -1408,7 +1412,7 @@ def macro_commands(st, memory):
                     len(threat), len(army_def), tx, ty))
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
-    army = [u for u in own if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
+    army = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
     hydras = [u for u in my if u["type"] == HYDRALISK]
     lings = [u for u in my if u["type"] == ZERGLING]
     # visible enemy units (fog of war hides most, but what we see is actionable)
@@ -2068,19 +2072,24 @@ def _balanced_object(text, start):
 
 
 def parse_llm_reply(text):
-    """Split a model reply into (commands, idea).
+    """Split a model reply into (commands, idea, next_delay).
 
     2026-12-04: the subtitle "想法" used to be a template ("推进「刺蛇塔」，但缺气")
     because the reply was an array and llm_intent() only fired when the model
     ignored JSON.  Now the model answers {"idea":..., "cmds":[...]} and the
     idea is its own one-phrase reasoning.  A bare array (old format) is still
     accepted so an older checkpoint cannot break the loop.
+
+    2026-12-06: "next" (seconds until the next decision round) lets the model
+    schedule itself — "keep mining, decide again in 20s" beats re-deciding
+    every 4s on an unchanged world.
     """
     if not text:
-        return [], None
+        return [], None, None
     txt = re.sub(r"```(?:json)?", "", text.strip())
     idea = None
     cmds = []
+    next_delay = None
     for m in re.finditer(r"\{", txt):
         blob = _balanced_object(txt, m.start())
         if not blob:
@@ -2102,11 +2111,13 @@ def parse_llm_reply(text):
         else:
             if "cmd" in obj:
                 cmds = [obj]
+        if "next" in obj and isinstance(obj["next"], (int, float)) and obj["next"] > 0:
+            next_delay = min(float(obj["next"]), 120.0)
         if idea or cmds:
             break
     if not cmds and not idea:
         cmds = parse_json_commands(txt)
-    return cmds, idea
+    return cmds, idea, next_delay
 
 
 def parse_json_commands(text):
@@ -2437,6 +2448,12 @@ def main():
     fallback = False
     t_start = time.time()
     next_round = t_start + 1.0
+    # state-driven decisions: the LLM only runs when the world actually
+    # changed (resources crossed a threshold, supply grew, combat started)
+    # instead of every --interval seconds.  The macro layer keeps ticking
+    # on its own deterministic clock, so nothing stalls while the model idles.
+    last_sig = None
+    next_llm_at = 0.0
 
     while time.time() - t_start < args.seconds:
         if link.dead:
@@ -2453,6 +2470,25 @@ def main():
             continue
         next_round = time.time() + args.interval
         rounds += 1
+
+        # world-state signature: what the LLM actually needs to react to.
+        # Coarse buckets (50 minerals / 25 gas) mean a small harvest tick
+        # does not wake the model, but crossing a build threshold, supply
+        # growth, enemy contact or a stage change does.
+        p_now = my_player(st)
+        army_now = len([u for u in my_units(st)
+                        if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)])
+        foes_now = len([u for u in st.get("units", [])
+                        if u["player"] != st["self"]
+                        and u["type"] not in MINERAL_TYPES and u["type"] != 188])
+        sig = (p_now.get("minerals", 0) // 50, p_now.get("gas", 0) // 25,
+               p_now.get("supplyUsed", 0), army_now, foes_now,
+               memory.get("stage", ""))
+        if sig == last_sig and time.time() < next_llm_at:
+            # nothing the model must react to yet: skip this round
+            continue
+        last_sig = sig
+
         t_round = time.time() - t_start
 
         # game lost: no drones and no army for 30s means we cannot recover
@@ -2503,7 +2539,9 @@ def main():
                 st = fresh
             if llm_err is None:
                 fails = 0
-                reply_cmds, reply_idea = parse_llm_reply(raw_text)
+                reply_cmds, reply_idea, reply_next = parse_llm_reply(raw_text)
+                if reply_next is not None:
+                    next_llm_at = time.time() + reply_next
                 for item in reply_cmds:
                     ok, why = validate(item, st)
                     if ok is None:
