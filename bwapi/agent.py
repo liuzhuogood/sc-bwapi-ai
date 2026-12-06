@@ -1509,9 +1509,6 @@ def geyser_tiles(gx, gy):
 
 
 def macro_commands(st, memory):
-    if not memory.get("_mc_called"):
-        memory["_mc_called"] = True
-        log("[macro-debug] macro_commands called army_will_be_checked")
     p = my_player(st)
     my = my_units(st)
     ls = larvas(st)
@@ -1991,14 +1988,12 @@ def macro_commands(st, memory):
                         log("[defense] tank %d -> siege mode near bunker" % t["index"])
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
-    if not memory.get("_reached_combat"):
-        memory["_reached_combat"] = True
-        log("[macro-debug] reached combat section army=0")
     army = [u for u in my if u["type"] in ARMY_TYPES]
-    if not memory.get("_reached_army"):
-        memory["_reached_army"] = True
-        log("[macro-debug] army computed len=%d attack_min=%d" % (
-            len(army), memory.get("attack_min", 10)))
+    if len(army) > 0 and len(army) % 5 == 0:
+        all_types = [u["type"] for u in my]
+        log("[push-dbg] army=%d amin=%d lat=%.0f foes=%d my_types=%s" % (
+            len(army), memory.get("attack_min", 10),
+            time.time() - memory.get("last_attack", 0), len(foes), all_types))
     if RACE == "terran":
         marines = [u for u in my if u["type"] == MARINE]
         firebats = [u for u in my if u["type"] == FIREBAT]
@@ -2042,14 +2037,8 @@ def macro_commands(st, memory):
         log("[combat] army=%d->target foe#%s hp=%d" % (
             len(army), tgt_foe["index"], tgt_foe["hp"]))
     # strategic push: push enemy base when army is strong enough
-    _amin = memory.get("attack_min", 10)
-    _lat = time.time() - memory.get("last_attack", 0)
-    if len(army) > 0 and len(army) % 5 == 0:
-        log("[push-dbg] army=%d amin=%d lat=%.0f foes=%d" % (
-            len(army), _amin, _lat, len(foes)))
-    if (len(army) >= _amin
-          and _lat > 45):
-        log("[push-check] army=%d amin=%d" % (len(army), memory.get("attack_min", 10)))
+    if (len(army) >= memory.get("attack_min", 10)
+          and time.time() - memory.get("last_attack", 0) > 45):
         # 1v2: don't push until second base is ready — need a fallback
         if memory.get("build_order") == "1v2" and len(bases) < 2:
             log("[push] skipped: 1v2 needs 2 bases, have %d" % len(bases))
