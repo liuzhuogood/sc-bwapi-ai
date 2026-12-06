@@ -205,6 +205,19 @@ def clean_name(s):
 def my_player(st):
     for p in st.get("players", []):
         if p["id"] == st["self"]:
+            # fallback: compute supply from units if bridge reports 0
+            if p.get("supplyTotal", 0) == 0:
+                my = [u for u in st.get("units", []) if u["player"] == st["self"]]
+                # Terran: Supply Depot provides 8 supply each
+                if RACE == "terran":
+                    depots = len([u for u in my if u["type"] == SUPPLY_DEPOT])
+                    p["supplyTotal"] = depots * 8
+                    p["supplyUsed"] = len(my)
+                else:
+                    # Zerg: Overlord provides 8 supply each
+                    ol = len([u for u in my if u["type"] == OVERLORD])
+                    p["supplyTotal"] = ol * 8
+                    p["supplyUsed"] = len(my) - ol  # overlords don't count
             return p
     return {}
 
