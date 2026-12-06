@@ -1454,18 +1454,28 @@ def macro_commands(st, memory):
                     ls = ls[1:]
                 else:
                     break
-            # send existing army to intercept — but keep 10 as home guard
+            # send existing army to intercept — but keep ALL home if the
+            # threat is AT the base (sunken colonies + hydralisks hold the
+            # line behind the buildings — the army must not walk away and
+            # die in the open, per user: "以守代攻").
             army_def = [u for u in my if u["type"] in (ZERGLING, HYDRALISK, MUTALISK)]
             if army_def and threat:
-                guard = 10 if memory.get("build_order") == "1v2" else 0
-                push_def = army_def[guard:] if guard < len(army_def) else []
                 tx = sum(t["x"] for t in threat) // len(threat)
                 ty = sum(t["y"] for t in threat) // len(threat)
-                for u in push_def:
-                    cmds.append({"cmd": "attack_move", "unit": u["index"],
-                                 "x": tx, "y": ty})
-                log("[defense] threat=%d army=%d guard=%d -> intercept (%d,%d)" % (
-                    len(threat), len(army_def), guard, tx, ty))
+                threat_dist = ((tx - home_base["x"]) ** 2
+                               + (ty - home_base["y"]) ** 2) ** 0.5
+                if threat_dist < 900:
+                    # threat at the base: keep everyone home, let sunkens fight
+                    log("[defense] threat=%d at base (%.0fpx) — army stays home" % (
+                        len(threat), threat_dist))
+                else:
+                    guard = 10 if memory.get("build_order") == "1v2" else 0
+                    push_def = army_def[guard:] if guard < len(army_def) else []
+                    for u in push_def:
+                        cmds.append({"cmd": "attack_move", "unit": u["index"],
+                                     "x": tx, "y": ty})
+                    log("[defense] threat=%d far (%.0fpx) army=%d guard=%d -> intercept (%d,%d)" % (
+                        len(threat), threat_dist, len(army_def), guard, tx, ty))
 
         # 4c) sunken colony defense (1v2): creep colony -> morph -> sunken.
         #     Cheap static defense (125 each) that kills attacking armies
