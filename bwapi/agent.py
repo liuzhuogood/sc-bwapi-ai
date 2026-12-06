@@ -1404,6 +1404,13 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     log("[macro] %s -> %s attempt %d tile=(%d,%d) drone=%d%s" % (
         sid, label, a["n"], tx, ty, d["index"],
         "" if tiles is not None else " (bridge picks, skip=%d)" % (a["n"] - 1)))
+    # Terran: send move first so the SCV walks to the tile, then build
+    # on the next macro tick when the SCV is close. UC_BUILD alone
+    # was unreliable - the SCV stayed mining.
+    if RACE == "terran":
+        move_cmd = {"cmd": "move", "unit": d["index"],
+                    "x": tx * 32, "y": ty * 32}
+        return [move_cmd, cmd]
     return [cmd]
 
 
