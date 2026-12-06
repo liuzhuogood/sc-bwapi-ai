@@ -1638,6 +1638,10 @@ def macro_commands(st, memory):
                         # build_near: let the bridge find the nearest legal tile
                         # around the anchor — raw build with a specific tile
                         # fails on maps where that tile is water/cliff.
+                        if RACE == "terran":
+                            # move first so the SCV walks to the tile
+                            cmds.append({"cmd": "move", "unit": d["index"],
+                                         "x": tx * 32, "y": ty * 32})
                         cmds.append({"cmd": "build_near", "unit": d["index"],
                                      "x": tx, "y": ty,
                                      "extra": COMMAND_CENTER if RACE == "terran" else HATCHERY,
