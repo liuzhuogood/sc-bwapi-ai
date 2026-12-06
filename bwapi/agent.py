@@ -1509,6 +1509,9 @@ def geyser_tiles(gx, gy):
 
 
 def macro_commands(st, memory):
+    if not memory.get("_mc_called"):
+        memory["_mc_called"] = True
+        log("[macro-debug] macro_commands called army_will_be_checked")
     p = my_player(st)
     my = my_units(st)
     ls = larvas(st)
