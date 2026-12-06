@@ -1176,9 +1176,11 @@ def colonies_sunken(my):
 
 def pick_builder(dr, tile, memory):
     """Nearest drone, rotating among the three nearest on retries so a stuck
-    builder cannot block the step forever."""
+    builder cannot block the step forever.  None when no drone is available."""
+    if not dr:
+        return None
     cand = sorted(dr, key=lambda u: dist2(u, {"x": tile[0] * 32,
-                                             "y": tile[1] * 32}))
+                                              "y": tile[1] * 32}))
     k = memory.get("builder_rot", 0)
     memory["builder_rot"] = k + 1
     return cand[k % max(1, min(3, len(cand)))]
@@ -1495,7 +1497,7 @@ def macro_commands(st, memory):
         # 2026-12-06: build PROACTIVELY once the army is real (>=8) — waiting
         # for threat means the colony lands after the attack already started.
         if (memory.get("build_order") == "1v2" and len(colonies_sunken(my)) < 4
-                and mins >= 250 and (threat or len(army_now) >= 8)):
+                and mins >= 250 and (threat or len(army_now) >= 4)):
             creep_now = [u for u in my if u["type"] == CREEP_COLONY]
             if creep_now:
                 c = creep_now[0]
