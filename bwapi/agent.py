@@ -1452,17 +1452,10 @@ def macro_commands(st, memory):
                   + (u["y"] - home_base["y"]) ** 2 < 1800 * 1800]
         if threat and time.time() - memory.get("last_defense", 0) > 5:
             memory["last_defense"] = time.time()
-            # 2026-12-06: do NOT pull drones back to the base — they die there.
-            # Only pull drones if enemies are VERY close (<600px) to the base.
-            very_close = [t for t in threat
-                          if (t["x"] - home_base["x"]) ** 2
-                          + (t["y"] - home_base["y"]) ** 2 < 600 * 600]
-            if very_close and len(very_close) >= len(threat) * 0.5:
-                # majority of enemies at the base: pull drones to 2nd base
-                safe = bases[1] if len(bases) > 1 else home_base
-                for d in dr:
-                    cmds.append({"cmd": "move", "unit": d["index"],
-                                 "x": safe["x"], "y": safe["y"]})
+            # 2026-12-06: NEVER pull drones — pulling re-tasks the pool builder
+            # and mining drones mid-attack (measured: pool delayed to 122s,
+            # drones all dead by 150s).  Economy IS the defense; sunken
+            # colonies + lings hold the line instead.
             # emergency train: hydralisk if den exists, else zergling
             # train MULTIPLE per trigger if multiple larvae available
             den = any(u["type"] == HYDRALISK_DEN for u in my)
