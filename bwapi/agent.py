@@ -1332,8 +1332,9 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
         d = [u for u in my_units(st) if u["index"] == a.get("drone")]
         # an accepted Zerg build flips the drone to order 30 (DroneStartBuild)
         # within ~2 s; a refused tile leaves it mining/idle forever.
-        # give 8s for the drone to walk to the tile and start building.
-        stuck = (not refused and d and now - a["t0"] > 8.0
+        # give 15s for the SCV to walk to the tile and start building
+        # (SCVs start moving late - 6s stuck mining, then walk; 8s was too short)
+        stuck = (not refused and d and now - a["t0"] > 15.0
                  and (d[0]["order"] in MINING_ORDERS
                       or d[0]["order"] in IDLE_ORDERS))
         if not refused and not stuck:
