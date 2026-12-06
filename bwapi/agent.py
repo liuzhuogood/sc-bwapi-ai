@@ -1411,9 +1411,10 @@ def macro_commands(st, memory):
     pool = any(u["type"] == SPAWNING_POOL for u in my)
     if RACE == "terran":
         # Terran: build Supply Depot when supply is tight
-        if (supply_left <= 5 and mins >= 150 and bases
+        if (supply_left <= 0 and mins >= 150 and bases
                 and time.time() > memory.get("supply_depot_until", 0)
-                and supply_total < 200):
+                and supply_total < 200
+                and memory.get("pending_btype") != SUPPLY_DEPOT):
             # offset anchor so build_near has room to search (CC center
             # often has 0 legal tiles at map edge)
             anchor = (bases[0]["x"] // 32 + 4, bases[0]["y"] // 32)
