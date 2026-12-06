@@ -791,7 +791,8 @@ def rules_commands(st, memory):
         cc = [u for u in my_units(st) if u["type"] == COMMAND_CENTER
               and u.get("isCompleted", True)]
         supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
-        if cc and supply_left >= 1 and p.get("minerals", 0) >= 50                 and len(drones(st)) < 16:
+        if (cc and supply_left >= 1 and p.get("minerals", 0) >= 50
+                and len(drones(st)) < 8):
             cmds.append({"cmd": "train", "unit": cc[0]["index"], "extra": SCV})
     else:
         ls = larvas(st)
