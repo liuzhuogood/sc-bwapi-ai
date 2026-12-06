@@ -781,11 +781,11 @@ def rules_commands(st, memory):
     p = my_player(st)
     cmds = []
     ms = minerals(st)
-    # SCVs that are currently building (pending_build) must not get gather
+    # SCVs that are currently building must not get gather
     building_scvs = set()
-    pb = memory.get("pending_build")
-    if pb and pb.get("step"):
-        building_scvs.add(pb.get("drone"))
+    bt = memory.get("build_try")
+    if bt and bt.get("drone") is not None:
+        building_scvs.add(bt["drone"])
     if ms:
         for d in drones(st):
             if d["order"] in IDLE_ORDERS and d["index"] not in building_scvs:
