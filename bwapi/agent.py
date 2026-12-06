@@ -1511,13 +1511,6 @@ def geyser_tiles(gx, gy):
 def macro_commands(st, memory):
     p = my_player(st)
     my = my_units(st)
-    if not memory.get("_unit_debug"):
-        memory["_unit_debug"] = True
-        all_u = st.get("units", [])
-        my_types = [u["type"] for u in my]
-        all_types = [(u["type"], u["player"]) for u in all_u[:20]]
-        log("[unit-dbg] my=%d types=%s all=%s self=%d" % (
-            len(my), my_types, all_types[:10], st.get("self", -1)))
     ls = larvas(st)
     dr = drones(st)
     mins, gas = p.get("minerals", 0), p.get("gas", 0)
@@ -1996,11 +1989,6 @@ def macro_commands(st, memory):
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
     army = [u for u in my if u["type"] in ARMY_TYPES]
-    if len(army) > 0 and len(army) % 5 == 0:
-        all_types = [u["type"] for u in my]
-        log("[push-dbg] army=%d amin=%d lat=%.0f foes=%d my_types=%s" % (
-            len(army), memory.get("attack_min", 10),
-            time.time() - memory.get("last_attack", 0), len(foes), all_types))
     if RACE == "terran":
         marines = [u for u in my if u["type"] == MARINE]
         firebats = [u for u in my if u["type"] == FIREBAT]
@@ -3228,6 +3216,20 @@ def main():
                 log("[event] restart inputs sent, waiting for game_start...")
             elif ev.get("event") == "game_start":
                 log("[event] game %s started" % ev.get("game"))
+                # reset per-game state: done steps, build attempts, etc.
+                memory["done"] = set()
+                memory["build_try"] = None
+                memory["pending_build"] = None
+                memory["last_attack"] = 0
+                memory["last_expand"] = 0
+                memory["supply_depot_until"] = 0
+                memory["_expand_seen"] = 0
+                memory["expand_try"] = 0
+                memory["built"] = set()
+                memory["stage"] = ""
+                memory["next_step"] = ""
+                memory["blocked"] = ""
+                log("[event] memory reset for new game")
                 # inject experience for the new game
                 if memory.get("experience_text"):
                     pass  # already in memory
