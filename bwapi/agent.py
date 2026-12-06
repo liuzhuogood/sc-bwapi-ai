@@ -1511,6 +1511,13 @@ def geyser_tiles(gx, gy):
 def macro_commands(st, memory):
     p = my_player(st)
     my = my_units(st)
+    if not memory.get("_unit_debug"):
+        memory["_unit_debug"] = True
+        all_u = st.get("units", [])
+        my_types = [u["type"] for u in my]
+        all_types = [(u["type"], u["player"]) for u in all_u[:20]]
+        log("[unit-dbg] my=%d types=%s all=%s self=%d" % (
+            len(my), my_types, all_types[:10], st.get("self", -1)))
     ls = larvas(st)
     dr = drones(st)
     mins, gas = p.get("minerals", 0), p.get("gas", 0)
