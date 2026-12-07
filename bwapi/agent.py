@@ -1284,7 +1284,7 @@ def build_gate(memory, sid, st, ttl=45.0):
 
 
 def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
-                   anchor=None, ttl=8.0):
+                   anchor=None, ttl=8.0, count=1):
     """Place one Zerg building, verify it appeared, rotate on refusal.
 
     2026-12-04 (HANDOFF 12.11 #1): the east base refused every tile that
@@ -1306,7 +1306,7 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
                    and not u.get("isCompleted", True)]
     completed_bld = [u for u in my_units(st) if u["type"] == btype
                     and u.get("isCompleted", True)]
-    if completed_bld:
+    if len(completed_bld) >= count:
         memory["build_try"] = None
         memory.pop("pending_btype", None)
         memory.setdefault("built", set()).add("built_" + sid)
@@ -1649,7 +1649,8 @@ def macro_commands(st, memory):
                 cmds.extend(try_build_step(memory, sid, step["label"],
                                           step["build"], st, dr,
                                           anchor=anchor,
-                                          ttl=15.0 if RACE == "terran" else 8.0))
+                                          ttl=15.0 if RACE == "terran" else 8.0,
+                                          count=step.get("count", 1)))
             else:
                 memory["blocked"] = "缺农民" if bases else "没有基地"
         elif step.get("morph"):
