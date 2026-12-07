@@ -1770,13 +1770,14 @@ def macro_commands(st, memory):
         rax = [u for u in my if u["type"] == BARRACKS
                and u.get("isCompleted", True)]
         if rax and supply_left >= 1:
-            # train as many marines as supply and minerals allow
-            while supply_left >= 1 and mins >= 50 and len(army_now) < 30:
-                cmds.append({"cmd": "train", "unit": rax[0]["index"],
-                             "extra": MARINE})
-                supply_left -= 1
-                mins -= 50
-                army_now.append("marine")
+            # train as many marines as supply and minerals allow, spread across all barracks
+            for r in rax:
+                while supply_left >= 1 and mins >= 50 and len(army_now) < 30:
+                    cmds.append({"cmd": "train", "unit": r["index"],
+                                 "extra": MARINE})
+                    supply_left -= 1
+                    mins -= 50
+                    army_now.append("marine")
     else:
         ling = [u for u in my if u["type"] == ZERGLING]
         army_now = [u for u in my if u["type"] in ARMY_TYPES]
