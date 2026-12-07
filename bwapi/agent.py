@@ -1349,18 +1349,13 @@ def try_build_step(memory, sid, label, btype, st, dr, tiles=None,
     lb = st.get("lastBuild") or {}
 
     # Terran: if we sent move last tick and SCV is now close, send build
-    if RACE == "terran" and a.get("tile") is not None:
+    if RACE == "terran" and a.get("tile") is not None and not lb.get("type") == btype:
         d = [u for u in my_units(st) if u["index"] == a.get("drone")]
         if d:
             dx = (d[0]["x"] - a["tile"][0] * 32) ** 2
             dy = (d[0]["y"] - a["tile"][1] * 32) ** 2
             dist = (dx + dy) ** 0.5
-            _lb_type = lb.get("type")
-            if not memory.get("_bn_dbg"):
-                memory["_bn_dbg"] = True
-                log("[bn-dbg] dist=%.0f order=%d lb_type=%s btype=%s build_sent=%s" % (
-                    dist, d[0]["order"], _lb_type, btype, a.get("build_sent")))
-            if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2) and not _lb_type == btype:
+            if dist < 150 and d[0]["order"] in (3, 6, 85, 86, 87, 90, 2):
                 # SCV is close and idle/moving - send build now (once per tile)
                 if not a.get("build_sent"):
                     cmd = {"cmd": "build_near", "unit": d[0]["index"],
@@ -1713,6 +1708,8 @@ def macro_commands(st, memory):
                     else:
                         memory["blocked"] = "没有空地开矿"
         elif "train" in step:
+            log("[macro] train step %s reached bld=%d supply_left=%d" % (
+                step["label"], len([u for u in my if u["type"] == (BARRACKS if RACE == "terran" else 0) and u.get("isCompleted", True)]), supply_left))
             if RACE == "terran":
                 # Terran: train from Barracks (or Factory for tanks)
                 train_bld = BARRACKS if step["train"] != SIEGE_TANK_TANK else FACTORY
@@ -1721,6 +1718,8 @@ def macro_commands(st, memory):
                 if bld and supply_left >= 1:
                     cmds.append({"cmd": "train", "unit": bld[0]["index"],
                                  "extra": step["train"]})
+                    log("[macro] train %s from barracks %d supply_left=%d" % (
+                        step["label"], bld[0]["index"], supply_left))
                 elif supply_left < 1:
                     memory["blocked"] = "缺人口 %d/%d" % (supply_used, supply_total)
             else:
