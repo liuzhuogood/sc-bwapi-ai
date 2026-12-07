@@ -65,7 +65,7 @@ gbat="logs/i$INST/guest_chain.bat"
   printf 'ping -n 2 127.0.0.1 > nul\r\ntaskkill /f /im StarCraft.exe > nul 2>&1\r\nping -n 2 127.0.0.1 > nul\r\n'
   printf 'C:\\Python34\\python.exe edit_ini2.py %%INIMODE%% > C:\\ini_solo.txt 2>&1\r\n'
   printf 'ping -n 2 127.0.0.1 > nul\r\n'
-  printf 'start "scbridge" /min C:\\Python34\\python.exe bridge.py --host 172.16.196.1 --port %s > C:\\bridge2.log 2>&1\r\n' "$PORT"
+  printf 'start "scbridge" /min C:\\Python34\\python.exe bridge.py --host 172.16.196.1 --port %s > C:\\sc-ai\\bridge2.log 2>&1\r\n' "$PORT"
   printf 'ping -n 3 127.0.0.1 > nul\r\ncall start_ai_clean.bat\r\n'
 } > "$gbat"
 "$V" "${GU[@]}" copyFileFromHostToGuest "$VMX" "$gbat" \

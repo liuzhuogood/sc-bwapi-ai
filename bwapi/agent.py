@@ -1708,8 +1708,8 @@ def macro_commands(st, memory):
                     else:
                         memory["blocked"] = "没有空地开矿"
         elif "train" in step:
-            log("[macro] train step %s reached bld=%d supply_left=%d" % (
-                step["label"], len([u for u in my if u["type"] == (BARRACKS if RACE == "terran" else 0) and u.get("isCompleted", True)]), supply_left))
+            log("[macro] train step %s reached bld=%d supply_left=%d my_types=%s" % (
+                step["label"], len([u for u in my if u["type"] == (BARRACKS if RACE == "terran" else 0) and u.get("isCompleted", True)]), supply_left, [u["type"] for u in my]))
             if RACE == "terran":
                 # Terran: train from Barracks (or Factory for tanks)
                 train_bld = BARRACKS if step["train"] != SIEGE_TANK_TANK else FACTORY
