@@ -3080,6 +3080,19 @@ def main():
     global INSTANCE, RACE
     INSTANCE = args.instance
     RACE = args.race
+    # recompute race-specific constants now that RACE is known
+    if RACE == "terran":
+        globals()['ARMY_TYPES'] = (MARINE, FIREBAT, VULTURE, GOLIATH, MEDIC)
+        globals()['WORKER'] = SCV
+        globals()['NON_COMBAT'] = (SCV,)
+        globals()['GAS_BUILDING'] = REFINERY
+        globals()['BASE_TYPES_SET'] = (COMMAND_CENTER,)
+    else:
+        globals()['ARMY_TYPES'] = (ZERGLING, HYDRALISK, MUTALISK)
+        globals()['WORKER'] = DRONE
+        globals()['NON_COMBAT'] = (DRONE, OVERLORD, LARVA, EGG)
+        globals()['GAS_BUILDING'] = EXTRACTOR
+        globals()['BASE_TYPES_SET'] = HIVES
     if args.port is None:
         args.port = 2018 + args.instance
     if args.log_dir == LOG_DIR:
