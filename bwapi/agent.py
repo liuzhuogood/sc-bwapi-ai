@@ -2239,6 +2239,10 @@ def macro_loop(link, memory, interval, stop):
             try:
                 cmds = macro_commands(st, memory)
                 if cmds:
+                    for c in cmds:
+                        if c["cmd"] == "train":
+                            log("[macro-send] train unit=%d extra=%d" % (
+                                c.get("unit", -1), c.get("extra", -1)))
                     link.send(cmds)
             except Exception as exc:
                 log("[macro] %s: %s" % (type(exc).__name__, exc))
