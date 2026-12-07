@@ -1089,7 +1089,7 @@ BUILD_ORDERS = {
         {"id": "marines", "label": "4枪兵", "stage": "兵力",
          "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
         {"id": "barracks2", "label": "二兵营", "stage": "兵力",
-         "build": BARRACKS, "minerals": 150, "need": ["marines"]},
+         "build": BARRACKS, "minerals": 150, "count": 2, "need": ["marines"]},
         {"id": "expand", "label": "开二矿", "stage": "扩张",
          "expand": True, "minerals": 50, "need": ["barracks2"]},
         {"id": "refinery", "label": "气矿", "stage": "科技",
@@ -1162,8 +1162,8 @@ def step_done(step, st, memory):
     my = my_units(st)
     ok = False
     if "build" in step:
-        ok = any(u["type"] == step["build"] and u.get("isCompleted", True)
-                 for u in my)
+        ok = len([u for u in my if u["type"] == step["build"]
+                  and u.get("isCompleted", True)]) >= step.get("count", 1)
     elif step.get("extractor"):
         gt = REFINERY if RACE == "terran" else EXTRACTOR
         ok = any(u["type"] == gt for u in my)
