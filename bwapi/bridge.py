@@ -667,6 +667,7 @@ def issue(gd, cmds):
             # extra = UnitTypes id (Zerg_Drone=41, Zerg_Overlord=42, ...)
             uc.type = L.UC_TRAIN
             uc.extra = int(c.get("extra", 0))
+            log("train cmd: unit=%d extra=%d" % (uc.unitIndex, uc.extra))
         elif kind == "build":
             # x/y are TilePositions (pixels / 32), extra = building type id
             uc.type = L.UC_BUILD
