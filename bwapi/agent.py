@@ -797,7 +797,6 @@ def rules_commands(st, memory):
               and u.get("isCompleted", True)]
         supply_left = p.get("supplyTotal", 0) - p.get("supplyUsed", 0)
         # SCVs near buildings under construction must not be re-tasked
-        building_scvs = set()
         for u in my_units(st):
             if u["type"] in (SUPPLY_DEPOT, BARRACKS, FACTORY, BUNKER,
                             ENGINEERING_BAY, MISSILE_TURRET,
