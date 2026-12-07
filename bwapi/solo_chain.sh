@@ -38,7 +38,7 @@ if [ "$MODE" = "agent" ]; then
     HOSTCMD+=(--build-order 1v2 --attack-min 25)
   fi
   if [ "$INI_MODE" = "terran1v2" ]; then
-    HOSTCMD+=(--build-order terran_1v2 --attack-min 5 --race terran)
+    HOSTCMD+=(--build-order terran_1v2 --attack-min 3 --race terran)
   fi
 else
   log="logs/i$INST/gas_run_$ts.log"

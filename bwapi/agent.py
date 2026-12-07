@@ -1089,10 +1089,10 @@ BUILD_ORDERS = {
          "build": BARRACKS, "minerals": 150, "need": ["supply_depot"]},
         {"id": "marines", "label": "4枪兵", "stage": "兵力",
          "train": MARINE, "minerals": 50, "count": 4, "need": ["barracks"]},
+        {"id": "barracks2", "label": "二兵营", "stage": "兵力",
+         "build": BARRACKS, "minerals": 150, "need": ["marines"]},
         {"id": "expand", "label": "开二矿", "stage": "扩张",
-         "expand": True, "minerals": 50, "need": ["marines"]},
-        {"id": "barracks2", "label": "二兵营", "stage": "科技",
-         "build": BARRACKS, "minerals": 150, "need": ["expand"]},
+         "expand": True, "minerals": 50, "need": ["barracks2"]},
         {"id": "refinery", "label": "气矿", "stage": "科技",
          "build": REFINERY, "minerals": 50, "need": ["barracks2"]},
         {"id": "factory", "label": "工厂", "stage": "科技",
@@ -1518,6 +1518,7 @@ def macro_commands(st, memory):
     supply_used, supply_total = p.get("supplyUsed", 0), p.get("supplyTotal", 0)
     bases = hives(st)
     egg = any(u["type"] == EGG for u in my)
+    army = [u for u in my if u["type"] in ARMY_TYPES]
     cmds = []
     memory.setdefault("built", set())
 
@@ -1992,7 +1993,6 @@ def macro_commands(st, memory):
                         log("[defense] tank %d -> siege mode near bunker" % t["index"])
 
     # 5) combat: focus fire, kite, retreat — NOT a fixed push
-    army = [u for u in my if u["type"] in ARMY_TYPES]
     if RACE == "terran":
         marines = [u for u in my if u["type"] == MARINE]
         firebats = [u for u in my if u["type"] == FIREBAT]
