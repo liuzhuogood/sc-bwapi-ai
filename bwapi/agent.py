@@ -2086,10 +2086,10 @@ def macro_commands(st, memory):
     if now - memory.get("stage_log_t", 0) > 10:
         memory["stage_log_t"] = now
         log("[stage] %s | next=%s | blocked=%s | min=%d gas=%d sup=%d/%d "
-            "drones=%d army=%d" % (
+            "drones=%d army=%d my_types=%s" % (
                 memory["stage"], memory["next_step"],
                 memory["blocked"] or "-", mins, gas, supply_used,
-                supply_total, len(dr), len(army)))
+                supply_total, len(dr), len(army), [u["type"] for u in my]))
     return cmds
 
 
